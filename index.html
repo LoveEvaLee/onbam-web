@@ -1064,9 +1064,15 @@ function liteExtract(text){
      '태연하게'의 '태연' 같은 부분문자열 오탐을 차단한다. 매칭된 이름은 surf로 노출. */
   try{
     for(const nm of (KB.names||[])){
+      /* 영문 표기(BTS·IU 등)는 대소문자 무시 + ASCII 경계 매칭 (2026-12-03 — 'bts가' 소문자 미캐치 봉합) */
+      if(/^[A-Za-z][A-Za-z0-9]+$/.test(nm.n)){
+        if(!text.toLowerCase().includes(nm.n.toLowerCase()))continue;
+        if(!new RegExp("(^|[^A-Za-z0-9])"+nm.n+"(?![A-Za-z0-9])","i").test(text))continue;
+      }else{
       if(!text.includes(nm.n))continue;
       const re=new RegExp("(^|[^가-힣])"+nm.n+"(?=(?:언니|오빠|누나|형아?|님|씨)?이?(?:랑|며|하고|가|을|를|은|는|와|과|도|만|야|아|한테|에게|께서|께|처럼|보다|부터|까지)?(?:[^가-힣]|$))");
       if(!re.test(text))continue;
+      }
       const nc=KB.extract_view.find(x=>x.concept_id===nm.c);
       const ex0=cons.find(x=>x.concept_id===nm.c);
       if(ex0){if(!ex0.named){ex0.surf=nm.n;ex0.named=1;}}
@@ -1104,6 +1110,8 @@ function liteExtract(text){
   else if(/도망쳤|벗어났|빠져나(왔|간)/.test(text))f.outcome="escaped";
   else if(/멈췄|끝났|해결|되찾|다시 찾|찾았/.test(text))f.outcome="resolved";
   else if(/향하는|향했|가는 중|매달려|버티/.test(text))f.outcome="in_progress";
+  /* 반복 서사 — '계속/자꾸/끝없이 + 나타나·생기·쫓아' 류는 끝을 못 본 진행형 전개 (2026-12-03 — 괴물 전쟁 꿈 facts 공백 봉합) */
+  if(!f.outcome&&/(계속|자꾸|끝없이)[^.!?]{0,10}(나타나|생겨|생기|쫓아|몰려|이어지|반복)/.test(text))f.outcome="in_progress";
   if(/무서|두려|공포|놀라|놀랐|소름/.test(text))f.emotion="fear";
   if(/브레이크|통제.{0,4}(불능|상실)|멈출 수 없/.test(text))f.control="lost";
   if(/떨어지|떨어졌|추락|낙하|굴러 ?떨어|미끄러져 ?떨어/.test(text)&&!/뛰어내|날아올|착지/.test(text)){f.trajectory="down";if(!f.control)f.control="lost";}
