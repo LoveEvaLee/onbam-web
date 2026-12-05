@@ -1109,6 +1109,7 @@ function liteExtract(text){
   else if(/잡혔|붙잡/.test(text))f.outcome="caught";
   else if(/도망쳤|벗어났|빠져나(왔|간)/.test(text))f.outcome="escaped";
   else if(/멈췄|끝났|해결|되찾|다시 찾|찾았/.test(text))f.outcome="resolved";
+  else if(/(?:깨끗|말끔|싹|전부|다)\s?(?:하게|이|히)?\s?(?:치웠|청소했|정리했|닦았)|깨끗해졌/.test(text))f.outcome="resolved"; // 정리 완결 서사 (2026-12-05)
   else if(/향하는|향했|가는 중|매달려|버티/.test(text))f.outcome="in_progress";
   /* 반복 서사 — '계속/자꾸/끝없이 + 나타나·생기·쫓아' 류는 끝을 못 본 진행형 전개 (2026-12-03 — 괴물 전쟁 꿈 facts 공백 봉합) */
   if(!f.outcome&&/(계속|자꾸|끝없이)[^.!?]{0,10}(나타나|생겨|생기|쫓아|몰려|이어지|반복)/.test(text))f.outcome="in_progress";
@@ -1160,6 +1161,7 @@ function liteFacts(t,c){
     else if(/먹었|먹는|먹고|먹은|사먹/.test(t))f.action="먹음";
     else if(/자르|잘랐|잘라|잘리|잘렸|잘린/.test(t))f.action="자름";
     else if(/죽이|죽였|죽인|때려잡|잡아먹/.test(t))f.action="죽임";
+    else if(/치웠|치우|청소|쓸었|쓸어|닦았|닦아냈/.test(t))f.action="치움"; // 청소·치움 서사 — 똥/화장실 갈림 rule 3건이 추출 공백으로 전부 미발화하던 것 봉합 (2026-12-05 화장실 꿈 실사용)
   }
   if(c.facts.includes("state")){
     if(/죽었|죽는|죽어|죽음|사망|자살/.test(t))f.state="죽음";   // 핵심 서사 '죽음' 추출 (imp-006 — "직역해야지")
@@ -1175,7 +1177,7 @@ function liteFacts(t,c){
     else if(/황금|금빛/.test(t))f.color="황금색";
   }
   if(c.facts.includes("volume")&&/철철|콸콸|왈칵/.test(t))f.volume="철철";
-  if(c.facts.includes("quantity")&&/많이|잔뜩|가득|대량|우수수/.test(t))f.quantity="대량";
+  if(c.facts.includes("quantity")&&/많이|잔뜩|가득|대량|우수수|어마어마|산더미|수북|쌓여|쌓인|쌓이/.test(t))f.quantity="대량";
   if(c.facts.includes("possession")){ if(f.action==="잡음"||f.action==="줍음"||f.action==="받음")f.possession=true;
     if(f.action==="놓침"||f.action==="잃음")f.possession=false; }
   return f;
