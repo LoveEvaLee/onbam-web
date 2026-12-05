@@ -1680,27 +1680,33 @@ const SYNTH_NOTE="꿈해몽은 과학적으로 검증된 해석이 아니고, �
    호출 실패·검증 탈락 시엔 기존 템플릿 조립이 그대로 남는다(폴백 — 판정 화면은 어느 쪽이든 동일).
    F7' 검증 게이트(validateSynth): ①JSON 형태·섹션 수·길이 캡 ②“…” 직접 인용은 근거 claim
    원문의 부분문자열일 때만 ③미래 단정·반대 판정 어구 린트 — 하나라도 걸리면 통째로 폐기. */
-function validateSynth(out,e){
-  const claims=e.evidence.map(x=>x.rule.claim.replace(/\s+/g,""));
+function validateSynth(out,e,dreamText){
+  const R=why=>({secs:null,why});
+  const claims=e.evidence.map(x=>x.rule.claim.replace(/[\s.,·'"“”]/g,""));
+  const dream=(dreamText||"").replace(/[\s.,·'"“”]/g,"");
   const arr=out&&Array.isArray(out.sections)?out.sections.slice(0,6):null;
-  if(!arr||!arr.length)return null;
+  if(!arr||!arr.length)return R("sections 형식 아님");
   let total=0; const secs=[];
   for(const s of arr){
-    const p=typeof (s&&s.p)==="string"?s.p.trim():""; if(!p)return null;
+    const p=typeof (s&&s.p)==="string"?s.p.trim():""; if(!p)return R("빈 문단");
     const h=typeof (s&&s.h)==="string"&&s.h.trim()?s.h.trim().slice(0,24):null;
-    if(p.length>700)return null; total+=p.length;
+    if(p.length>700)return R("문단 과장(700자 초과)"); total+=p.length;
+    /* 직접 인용 검증 — “…” 안은 ①근거 claim 원문 ②꿈 원문(꿈꾼 이의 표현 되짚기) 중 하나의 부분문자열이어야 함.
+       둘 다 아니면 목록 밖 지식을 권위 인용한 것 → 폐기 (2026-12-05: 꿈 원문 인용이 오폐기되던 과민 보정) */
     for(const m of p.matchAll(/[“"]([^”"]{4,})[”"]/g)){
-      const q=m[1].replace(/\s+/g,"");
-      if(!claims.some(c=>c.includes(q)))return null; // 목록 밖 권위 인용 차단
+      const q=m[1].replace(/[\s.,·'"“”]/g,"");
+      if(!claims.some(c=>c.includes(q))&&!dream.includes(q))return R("목록 밖 인용: "+m[1].slice(0,30));
     }
     secs.push({h,p});
   }
-  if(total>2200||total<80)return null;
+  if(total>2200)return R("전체 과장"); if(total<80)return R("너무 짧음");
   const all=secs.map(s=>(s.h||"")+" "+s.p).join(" ");
-  if(/반드시|틀림없이|확실하게 일어|100\s?%|예언/.test(all))return null;
-  if(e.call==="길몽"&&/(나쁜 꿈|흉몽)(이에요|입니다|이네요)/.test(all))return null;
-  if(e.call==="흉몽"&&/(좋은 꿈|길몽)(이에요|입니다|이네요)/.test(all))return null;
-  return secs;
+  /* 미래 단정 린트 — '반드시 ~는 아니에요' 같은 부정 안심 화법은 통과 (부정 후행 12자 이내 탐지) */
+  if(/(반드시|틀림없이|100\s?%|확실하게)(?![^.!?]{0,12}(아니|않|없|라는 뜻은|단정))/.test(all))return R("미래 단정 어구");
+  if(/예언(?!이 아니|은 아니)/.test(all))return R("예언 어구");
+  if(e.call==="길몽"&&/(나쁜 꿈|흉몽)(이에요|입니다|이네요)/.test(all))return R("판정과 반대 결론");
+  if(e.call==="흉몽"&&/(좋은 꿈|길몽)(이에요|입니다|이네요)/.test(all))return R("판정과 반대 결론");
+  return {secs,why:null};
 }
 async function runSynthLLM(){
   const el=$("synth-body"); if(!el||!sample||!cur)return;
@@ -1728,16 +1734,26 @@ ${evLines.join("\n")}
 
 JSON만 출력: {"sections":[{"h":"소제목 또는 null","p":"문단"}]}
 구조(3~5섹션):
-① h:"전통 해몽으로 보면" — 근거들을 꿈의 장면과 짝지어 풀어쓰기. 직접 인용(“…”)은 근거 claim 원문 그대로만. 부분일치 근거는 '이번 꿈의 전개와는 조건이 조금 달라 참고로만'이라는 단서와 함께만.
-② h:null — 이 꿈의 서사에서 눈에 띄는 점을 원문의 전개로 구체적으로 짚기. 길흉 평가는 확정 판정·기울기와 같은 방향으로만.
+① h:"전통 해몽으로 보면" — 근거들을 꿈의 장면과 짝지어 풀어쓰기. 근거 목록의 상징을 한 번씩은 모두 언급하기(하나에만 집중 금지). 직접 인용(“…”)은 근거 claim 원문 또는 꿈 원문 그대로만. 부분일치 근거는 '이번 꿈의 전개와는 조건이 조금 달라 참고로만'이라는 단서와 함께만.
+② h:null — 이 꿈의 서사에서 눈에 띄는 점을 원문의 전개로 구체적으로 짚기. 꿈 원문에 등장한 주요 소재(장소·인물·사건·행동)는 근거 목록에 없는 것이라도 서사 차원에서 빠짐없이 한 번씩 짚기 — 단, 근거 밖 소재에 길흉을 매기지 말고 전개 묘사로만. 길흉 평가는 확정 판정·기울기와 같은 방향으로만.
 ③ h:"심리적으로 보면" — 추출된 사실과 서사 구조에서만, '~와 연결되곤 해요'식 비단정 화법. 꿈을 예지가 아니라 마음의 반영으로 다루기.
 ④ h:null — 독자에게 건네는 질문 하나 또는 다정한 마무리 한 줄.
 금지: 목록 밖 전통 해몽 지식, 미래 단정(반드시·틀림없이), 공포 조장, 의료·재정 조언, 확정 판정과 반대되는 결론, 이모지.
 문체: 존댓말 해요체. 전체 900자 이내.`;
+  /* 호출 1회 + 재시도 1회(검증 탈락 사유를 되먹여) — 그래도 안 되면 템플릿 유지, 사유는 콘솔에만 */
+  let secs=null;
   try{
-    const out=await sample.json(prompt,{modelTier:"default"});
-    const secs=validateSynth(out,e);
-    if(!secs){wait.remove();return;}
+    for(let att=0;att<2&&!secs;att++){
+      try{
+        const out=await sample.json(att===0?prompt:prompt+`\n\n[재시도] 직전 출력이 검증에 걸렸습니다 — 사유: ${cur._synthWhy||"형식 오류"}. 규칙을 지켜 다시 작성하세요.`,{modelTier:"default",...(att>0?{cache:false}:{})});
+        const v=validateSynth(out,e,cur.text);
+        if(v.secs)secs=v.secs;
+        else{cur._synthWhy=v.why;console.warn("[synthLLM] 검증 탈락:",v.why);}
+      }catch(err2){cur._synthWhy=String(err2&&err2.code||err2);console.warn("[synthLLM] 호출 실패:",err2);}
+    }
+  }catch(err){}
+  if(!secs){wait.remove();return;}
+  try{
     cur.synthAI=secs;
     el.innerHTML=`<p class="synth-p synth-note">${esc(SYNTH_NOTE)}</p>`
       +secs.map(s=>(s.h?`<div class="synth-h">${esc(s.h)}</div>`:"")+`<p class="synth-p">${esc(s.p)}</p>`).join("")
