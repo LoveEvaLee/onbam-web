@@ -1680,6 +1680,23 @@ const SYNTH_NOTE="꿈해몽은 과학적으로 검증된 해석이 아니고, �
    호출 실패·검증 탈락 시엔 기존 템플릿 조립이 그대로 남는다(폴백 — 판정 화면은 어느 쪽이든 동일).
    F7' 검증 게이트(validateSynth): ①JSON 형태·섹션 수·길이 캡 ②“…” 직접 인용은 근거 claim
    원문의 부분문자열일 때만 ③미래 단정·반대 판정 어구 린트 — 하나라도 걸리면 통째로 폐기. */
+/* 공개 웹 LLM 서술 프록시 — sample(아티팩트 전용)이 없는 github.io에서 Cloudflare Worker 경유로
+ * 같은 서술 레이어를 제공한다. 판정·근거·기울기는 엔진 확정값이 프롬프트에 고정 전달되는 구조 그대로이고,
+ * 응답도 같은 validateSynth 게이트를 통과해야만 노출된다. SYNTH_PROXY가 빈 값이면 비활성(템플릿 유지). */
+const SYNTH_PROXY="https://onbam-synth.loveevalee.workers.dev";
+function synthProxyOK(){
+  return !!SYNTH_PROXY && !sample &&
+    (location.hostname.endsWith("github.io") || localStorage.getItem("onbam_synth_dev")==="1");
+}
+const proxySample={json:async(prompt)=>{
+  const r=await fetch(SYNTH_PROXY,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({prompt})});
+  if(!r.ok){const e=new Error("proxy "+r.status);try{e.code=(await r.json()).error||("http_"+r.status);}catch(_){e.code="http_"+r.status;}throw e;}
+  const t=(await r.json()).text||"";
+  const s=t.indexOf("{"),x=t.lastIndexOf("}");
+  if(s<0||x<=s){const e=new Error("no json");e.code="parse";throw e;}
+  return JSON.parse(t.slice(s,x+1));
+}};
+
 function validateSynth(out,e,dreamText){
   const R=why=>({secs:null,why});
   const claims=e.evidence.map(x=>x.rule.claim.replace(/[\s.,·'"“”]/g,""));
@@ -1709,7 +1726,8 @@ function validateSynth(out,e,dreamText){
   return {secs,why:null};
 }
 async function runSynthLLM(){
-  const el=$("synth-body"); if(!el||!sample||!cur)return;
+  const S=sample||(synthProxyOK()?proxySample:null);
+  const el=$("synth-body"); if(!el||!S||!cur)return;
   const e=cur.eng;
   const lean=e.call==="길몽"?"좋은 쪽 우세":e.call==="흉몽"?"조심 쪽 우세"
     :e.balance>0.15?"혼합 — 좋은 쪽이 조금 더 무거움":e.balance<-0.15?"혼합 — 조심 쪽이 조금 더 무거움":"혼합 — 양쪽이 비슷함";
@@ -1745,7 +1763,7 @@ JSON만 출력: {"sections":[{"h":"소제목 또는 null","p":"문단"}]}
   try{
     for(let att=0;att<2&&!secs;att++){
       try{
-        const out=await sample.json(att===0?prompt:prompt+`\n\n[재시도] 직전 출력이 검증에 걸렸습니다 — 사유: ${cur._synthWhy||"형식 오류"}. 규칙을 지켜 다시 작성하세요.`,{modelTier:"default",...(att>0?{cache:false}:{})});
+        const out=await S.json(att===0?prompt:prompt+`\n\n[재시도] 직전 출력이 검증에 걸렸습니다 — 사유: ${cur._synthWhy||"형식 오류"}. 규칙을 지켜 다시 작성하세요.`,{modelTier:"default",...(att>0?{cache:false}:{})});
         const v=validateSynth(out,e,cur.text);
         if(v.secs)secs=v.secs;
         else{cur._synthWhy=v.why;console.warn("[synthLLM] 검증 탈락:",v.why);}
@@ -2019,7 +2037,7 @@ function finish(){
   });
   if(isHold){ logGap(); renderCases("cases-out",gapKeywords()); if(MODE==="full") runApprox(); }
   /* LLM 합성 레이어 — 확정 판정(길/흉/혼합)에서만, sample 가용 환경(아티팩트)에서만. 중립·유보는 제외(중립은 한 줄이 정직, 유보는 approx 패널이 담당) */
-  if(!isHold&&MODE==="full"&&sample&&["길몽","흉몽","혼합"].includes(e.call)&&Array.isArray(synthText)) runSynthLLM();
+  if(!isHold&&(sample||synthProxyOK())&&["길몽","흉몽","혼합"].includes(e.call)&&Array.isArray(synthText)) runSynthLLM();
   $("again").onclick=()=>{ $("dream").value=""; show("v-input"); };
   const oj=$("open-journal"); if(oj)oj.onclick=()=>{ setTab(false); renderJournal(); };
   const ex=$("explain");
