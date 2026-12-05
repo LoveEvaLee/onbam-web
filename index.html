@@ -1318,6 +1318,8 @@ $("go").onclick=async()=>{
   if(text.length<5){$("dream").focus();return;}
   const mode=document.querySelector('input[name=mode]:checked').value;
   show("v-loading"); setStep(0);
+  const lcap=document.querySelector("#v-loading .load-cap p");
+  if(lcap)lcap.textContent="판정은 근거가 정합니다. 잠시만 기다려 주세요.";
   let ex;
   try{ ex=await extract(text); }
   catch(e){
@@ -1325,7 +1327,10 @@ $("go").onclick=async()=>{
       $("engine-status").textContent="정밀 분석 실패 — 라이트 모드로 전환"; }
     else { show("v-input"); return; }
   }
+  /* lite 모드는 추출·판정이 즉시라 로딩 화면이 깜빡이고 끝난다 — 단계가 눈에 보이게 잠깐 머문다 */
+  if(MODE==="lite")await new Promise(r=>setTimeout(r,650));
   setStep(1);
+  if(MODE==="lite")await new Promise(r=>setTimeout(r,650));
   if(ex.nondream&&(ex.scenes[0].concepts||[]).length<1){ /* 비꿈 + 상징 없음 → 판정 대신 안내 (혼합 노출 차단) */ }
   const eng=ex.nondream?{call:"판정유보",reason:"꿈 이야기로 보이지 않음",evidence:[],balance:0}:runEngine(ex);
   setStep(2);
@@ -2032,7 +2037,15 @@ function finish(){
       <button class="btn" id="again">${ICON("plus")}새 기록</button>
     </div>`;
   $("v-result").innerHTML=`<div class="res-grid one"><div class="rescol">${left}${hypList}${leftRest}${right}</div></div>`;
-  show("v-result");
+  /* 공개 웹(프록시 서술): 아티팩트처럼 서술이 완성될 때까지 로딩 화면을 유지하고, 완성 후 결과를 공개한다.
+   * sample(아티팩트)은 기존처럼 결과 먼저 → 서술 교체. 실패·타임아웃(35초)이면 템플릿 상태로 공개. */
+  const willSynth=!isHold&&(sample||synthProxyOK())&&["길몽","흉몽","혼합"].includes(e.call)&&Array.isArray(synthText);
+  const holdForSynth=willSynth&&!sample;
+  if(!holdForSynth)show("v-result");
+  else{
+    const lp=document.querySelector("#v-loading .load-cap p");
+    if(lp)lp.textContent="확정된 근거로 서술을 풀어쓰는 중이에요 — 10~20초 정도 걸려요.";
+  }
   saveJournal();
   updateLiked();
   $("v-result").querySelectorAll(".heart").forEach(b=>b.onclick=()=>{
@@ -2043,7 +2056,15 @@ function finish(){
   });
   if(isHold){ logGap(); renderCases("cases-out",gapKeywords()); if(MODE==="full") runApprox(); }
   /* LLM 합성 레이어 — 확정 판정(길/흉/혼합)에서만, sample 가용 환경(아티팩트)에서만. 중립·유보는 제외(중립은 한 줄이 정직, 유보는 approx 패널이 담당) */
-  if(!isHold&&(sample||synthProxyOK())&&["길몽","흉몽","혼합"].includes(e.call)&&Array.isArray(synthText)) runSynthLLM();
+  if(willSynth){
+    const p=runSynthLLM();
+    if(holdForSynth){
+      const t0=Date.now();
+      Promise.race([Promise.resolve(p).catch(()=>{}),new Promise(r=>setTimeout(r,35000))])
+        .then(()=>setTimeout(()=>{ if($("v-loading")&&!$("v-loading").hidden)show("v-result"); },
+          Math.max(0,1200-(Date.now()-t0))));
+    }
+  }
   $("again").onclick=()=>{ $("dream").value=""; show("v-input"); };
   const oj=$("open-journal"); if(oj)oj.onclick=()=>{ setTab(false); renderJournal(); };
   const ex=$("explain");
