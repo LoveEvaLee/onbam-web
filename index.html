@@ -8,7 +8,7 @@
 :root{
   --void:#0B0E1A; --void2:#121728; --plate:#1A2138; --plate2:#232B47;
   --hair:#D7DCF01C; --hair2:#D7DCF038;
-  --silver:#EFEBF2; --silver2:#AEB4C8; --silver3:#79809A;
+  --silver:#EFEBF2; --silver2:#AEB4C8; --silver3:#959CB3; --deco:#79809A;
   --amber:#E8B673; --amber-soft:#E8B6731C; --amber-line:#E8B67359; --on-amber:#16122A;
   --good:#8ACBAE; --good-soft:#8ACBAE1F;
   --bad:#DF9B94;  --bad-soft:#DF9B941F;
@@ -21,6 +21,11 @@
   --mono:"Noto Sans KR",system-ui,sans-serif;
   --serif:"Gowun Batang",serif;
   --sans:"Noto Sans KR",system-ui,sans-serif;
+  /* 글씨 크기 기준 (2026-12-05 디자인 리뷰 1번) — 새 보조 글씨는 이 값을 쓴다 */
+  --fs-body:16px;   /* 본문·입력 */
+  --fs-guide:14px;  /* 주요 안내 (개인정보·시험판 안내 등) */
+  --fs-note:13px;   /* 보조 설명 */
+  --fs-meta:12px;   /* 부가 정보·그래프 눈금·범례 — 이보다 작게 쓰지 않음 */
   --sh:0 12px 30px -10px rgba(0,0,0,.65);
   --sh-lg:0 20px 52px -14px rgba(0,0,0,.78);
   color-scheme:dark;
@@ -28,7 +33,7 @@
 :root[data-theme=light]{
   --void:#F7F4EC; --void2:#EFE9DC; --plate:#FFFDF8; --plate2:#FFFDF8;
   --hair:#2A20121E; --hair2:#2A20123A;
-  --silver:#191621; --silver2:#575062; --silver3:#847C8C;
+  --silver:#191621; --silver2:#575062; --silver3:#686171; --deco:#847C8C;
   --amber:#8A6A2E; --amber-soft:#8A6A2E14; --amber-line:#8A6A2E55; --on-amber:#FFFDF8;
   --good:#2E7D5B; --good-soft:#2E7D5B14;
   --bad:#AB4340;  --bad-soft:#AB434014;
@@ -43,6 +48,8 @@
 }
 *{box-sizing:border-box}
 html,body{margin:0}
+/* 한국어는 단어(어절) 단위로 줄바꿈 — "읽/어"처럼 단어 중간에서 끊기지 않게. 아주 긴 영문·주소만 필요할 때 끊음 */
+body,textarea,input,button{word-break:keep-all;overflow-wrap:break-word}
 body{background:var(--void);color:var(--silver);font-family:var(--sans);
   font-size:15px;line-height:1.7;-webkit-font-smoothing:antialiased;overflow-x:hidden}
 body::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;
@@ -122,7 +129,7 @@ button{font:inherit}
   font-weight:400;letter-spacing:.16em;color:var(--amber);margin:0 0 14px}
 .eyebrow::before{content:"";width:16px;height:1px;background:var(--amber);flex:none}
 .headline{position:relative;font-family:var(--serif);font-size:32px;line-height:1.38;margin:0 0 12px;letter-spacing:-.02em}
-.subcopy{position:relative;font-size:12.5px;color:var(--silver2);line-height:1.85;margin:0;max-width:290px}
+.subcopy{position:relative;font-size:12.5px;color:var(--silver2);line-height:1.85;margin:0;max-width:290px;text-wrap:pretty}
 
 /* ── 공통 ── */
 .notice{display:flex;gap:12px;align-items:flex-start;background:transparent;
@@ -153,8 +160,12 @@ textarea{width:100%;min-height:140px;border:1px solid var(--hair);border-radius:
 textarea::placeholder{color:var(--silver3)}
 textarea:focus{outline:1px solid var(--amber);outline-offset:-1px;border-color:transparent}
 .seg{display:flex;gap:8px;background:transparent;border-radius:0;padding:0}
-.seg-opt{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;
-  padding:9px 6px 10px;border-radius:10px;border:1px solid var(--hair2);cursor:pointer;text-align:center}
+.cardrow{display:flex;flex-direction:column;gap:14px}
+/* 버튼 높이: 리스트·스와이프 약 30px, 꿈 읽어보기 약 38px — 둘 사이 차이를 두어 주 버튼이 보이게 */
+.cardrow .seg-opt{padding-top:4px;padding-bottom:4px;line-height:1.4;min-height:30px;align-items:center}
+.cardrow #go{padding-top:8px;padding-bottom:8px;line-height:1.4}
+.seg-opt{position:relative;flex:1;display:flex;flex-direction:row;justify-content:center;align-items:baseline;gap:6px;
+  padding:7px 8px;white-space:nowrap;border-radius:10px;border:1px solid var(--hair2);cursor:pointer;text-align:center}
 .seg-opt input{position:absolute;opacity:0;pointer-events:none}
 .seg-opt .t{font-family:var(--mono);font-size:10.5px;letter-spacing:.09em;color:var(--silver3)}
 .seg-opt .c{font-size:9.5px;color:var(--silver3);opacity:.8}
@@ -425,6 +436,25 @@ details.deep[open]>summary .cv{transform:rotate(180deg)}
 /* 결과 — 가운데 1단 스택: 판정·한 문단이 상단, 해석/근거는 접이식 */
 .res-grid.one{grid-template-columns:minmax(0,1fr);max-width:720px;margin:0 auto}
 .res-grid.one .panel.synth .synth-p{font-size:14px;line-height:2}
+/* ── 결과 화면 위계 (2026-12-05 디자인 리뷰 3번) ──
+   대표 결과 카드(.verdict)만 한 단계 밝은 면 + 판정색 테두리·은은한 빛.
+   설명 영역(장면별 읽기·종합 풀이)은 상자를 걷어내고 구분선만 남긴다. 색 토큰은 기존 것만 쓴다. */
+.res-grid .verdict{
+  background:color-mix(in srgb,var(--plate2) 55%,var(--plate));
+  border-color:color-mix(in srgb,var(--vc) 42%,transparent);
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--vc) 10%,transparent),
+             0 18px 46px -20px color-mix(in srgb,var(--vc) 45%,transparent),var(--sh)}
+.res-grid .verdict::after{
+  background:radial-gradient(120% 85% at 50% 0%,color-mix(in srgb,var(--vc) 22%,transparent),transparent 72%)}
+.res-grid .verdict::before{opacity:.9}
+:root[data-theme=light] .res-grid .verdict{background:var(--plate);
+  border-color:color-mix(in srgb,var(--vc) 38%,transparent);
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--vc) 8%,transparent),
+             0 16px 40px -18px color-mix(in srgb,var(--vc) 30%,transparent)}
+:root[data-theme=light] .res-grid .verdict::after{
+  background:radial-gradient(120% 85% at 50% 0%,color-mix(in srgb,var(--vc) 12%,transparent),transparent 72%)}
+.res-grid .panel.synth{background:transparent;border:0;border-top:1px solid var(--hair);
+  border-radius:0;box-shadow:none;padding:18px 2px 4px;margin-top:18px}
 .deepbody.hlist-panel{gap:8px}
 .deepbody.hlist-panel #hlist{gap:0}
 .evbody{padding:0 16px 8px}
@@ -538,16 +568,16 @@ details.deep[open]>summary .cv{transform:rotate(180deg)}
   .subcopy{font-size:14.5px;max-width:520px;line-height:1.9}
   .input-card{margin-top:30px;gap:16px;padding:24px}
   textarea{min-height:186px;font-size:14.5px;padding:18px 20px}
-  .cardrow{display:flex;align-items:center;justify-content:space-between;gap:20px}
+  .cardrow{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:20px}
   .cardrow .seg{flex:none}
-  .cardrow .seg-opt{flex-direction:row;gap:8px;align-items:center;padding:10px 18px;white-space:nowrap}
+  .cardrow .seg-opt{flex-direction:row;gap:8px;align-items:center;padding:4px 18px;white-space:nowrap}
   .cardrow .btn{width:auto;padding:15px 30px}
   .side{display:none}
   .ornpanel{position:relative;height:210px;border:1px solid var(--hair);border-radius:14px;overflow:hidden;background:var(--plate)}
   .ornpanel::before{content:"";position:absolute;right:-40px;top:-70px;width:280px;height:280px;border-radius:50%;
     background:radial-gradient(circle,var(--glow) 0%,transparent 64%)}
   .ornpanel .o{position:absolute;left:14px;right:14px;bottom:8px;color:var(--orna);opacity:.6;line-height:0}
-  .ornpanel .o.moon-o{left:auto;right:26px;bottom:auto;top:24px;width:150px;color:var(--silver3);opacity:1}
+  .ornpanel .o.moon-o{left:auto;right:26px;bottom:auto;top:24px;width:150px;color:var(--deco);opacity:1}
   .ornpanel .o svg{width:100%;height:auto;display:block}
   .how{display:flex;flex-direction:column;padding:20px 22px}
   .how .row{display:flex;gap:14px;align-items:flex-start;padding:16px 0;border-bottom:1px solid var(--hair)}
@@ -692,6 +722,28 @@ details.deep[open]>summary .cv{transform:rotate(180deg)}
 .btn,.chip,.lock,.btag,.kg-btn,.calnav,.tgl{border-radius:999px}
 .seg-opt{border-radius:16px}
 .calcell{border-radius:8px}
+
+/* ── 보조 글씨 가독성 기준 (2026-12-05 디자인 리뷰 1번) ──
+   크기는 :root 의 --fs-* 토큰, 색은 --silver2/--silver3 (둘 다 배경 대비 4.5:1 이상)만 쓴다.
+   이 블록은 <style> 맨 끝에 두어 위쪽 규칙(미디어쿼리 포함)보다 우선한다. */
+/* 입력 예시(placeholder)와 입력 본문 */
+textarea,textarea#dream{font-size:var(--fs-body)}
+textarea::placeholder{color:var(--silver2);opacity:1}
+/* 주요 안내 — 개인정보·시험판·기록 저장 안내 */
+.input-card>.hint{font-size:var(--fs-guide);color:var(--silver2);line-height:1.7}
+.notice,.fwnote{font-size:var(--fs-guide)}
+.notice b{font-size:var(--fs-meta)}
+.hint,.status,.slot p,.explain-row .er-t p,.res-head p,.obsave{font-size:var(--fs-note)}
+.seg-opt .c{font-size:var(--fs-meta);opacity:1}
+/* 기록 화면 부가 정보 */
+.jhead span,.jrow .dt,.jrow .ev,.jrow .sw,.calstat,.calwd,.calcell,.calnavs b,
+.dleg,.distrows .r,.sec,.counter{font-size:var(--fs-meta)}
+.jrow .dt{width:auto;min-width:44px}
+.jbadge{font-size:var(--fs-meta)}
+/* 그래프 눈금·범례·라벨 */
+.bends,.blegend,.bhead b,.bhead span,.kg-legend,.kg-sub,.mono-tag,.explain-note{font-size:var(--fs-meta)}
+/* 푸터 */
+.foot p,.foot .links{font-size:var(--fs-meta)}
 </style>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -752,7 +804,7 @@ details.deep[open]>summary .cv{transform:rotate(180deg)}
           <div class="hero">
             <p class="eyebrow" id="obs-line">기록 — · —시 —분</p>
             <h2 class="headline">어떤 꿈을 꾸셨나요</h2>
-            <p class="subcopy">적어 두기만 하세요. 전통 자료가 이 꿈을 어느 쪽으로 읽어 왔는지 모아서 보여 드립니다.</p>
+            <p class="subcopy">적어 두기만 하세요.<br>전통 자료를 기반으로 꿈을 해석해 드립니다.</p>
           </div>
           <div class="card input-card">
             <textarea id="dream" placeholder="어젯밤 꿈을 편하게 적어주세요. 장면·행동·결말·느낌이 들어가면 해석이 정확해집니다.&#10;예) 언 강에서 가족들이랑 낚시를 했는데 던질 때마다 물고기가 잡혔어.&#10;키워드만 적어도 됩니다 — 예) 이빨 빠지는 꿈 → 사전처럼 조건별 해석을 한 번에 보여드려요."></textarea>
