@@ -159,14 +159,16 @@ textarea{width:100%;min-height:140px;border:1px solid var(--hair);border-radius:
 :root[data-theme=light] textarea{background:var(--void)}
 textarea::placeholder{color:var(--silver3)}
 textarea:focus{outline:1px solid var(--amber);outline-offset:-1px;border-color:transparent}
-.dream-examples{display:grid;gap:8px}
+.dream-examples{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;padding-top:10px;border-top:1px solid var(--hair)}
 .dream-examples[hidden]{display:none}
 .dream-examples p{margin:0}
-.dream-examples .examples-label{color:var(--silver);font-size:12px;font-weight:700}
-.dream-examples .examples-list{display:flex;flex-wrap:wrap;gap:8px}
-.dream-example{padding:8px 12px;min-height:44px;border:1px solid var(--hair2);border-radius:10px;
-  background:transparent;color:var(--silver);font:inherit;font-size:12px;text-align:left;cursor:pointer}
-.dream-example:hover,.dream-example:focus-visible{border-color:var(--amber);background:var(--amber-soft)}
+.dream-examples .examples-label{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;color:var(--silver3);flex:none;margin-right:2px}
+.dream-examples .examples-list{display:contents}
+.dream-examples .hint{display:none}
+.dream-example{padding:4px 11px;min-height:0;border:1px solid var(--hair2);border-radius:999px;
+  background:transparent;color:var(--silver2);font:inherit;font-size:11.5px;line-height:1.5;text-align:left;cursor:pointer}
+.dream-example::before{content:"+ ";color:var(--amber);opacity:.8}
+.dream-example:hover,.dream-example:focus-visible{border-color:var(--amber);color:var(--silver);background:var(--amber-soft)}
 .dream-example:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 .seg{display:flex;gap:8px;background:transparent;border-radius:0;padding:0}
 .cardrow{display:flex;flex-direction:column;gap:14px}
@@ -818,7 +820,7 @@ textarea::placeholder{color:var(--silver2);opacity:1}
           <div class="card input-card">
             <textarea id="dream" placeholder="어젯밤 꿈을 편하게 적어주세요. 장면·행동·결말·느낌이 들어가면 해석이 정확해집니다.&#10;예) 언 강에서 가족들이랑 낚시를 했는데 던질 때마다 물고기가 잡혔어.&#10;키워드만 적어도 됩니다 — 예) 이빨 빠지는 꿈 → 사전처럼 조건별 해석을 한 번에 보여드려요."></textarea>
             <div class="dream-examples" id="dream-examples" role="group" aria-labelledby="dream-examples-label" hidden>
-              <p class="examples-label" id="dream-examples-label">이어 쓰기 예시</p>
+              <p class="examples-label" id="dream-examples-label">이어 쓰기 — 실제 꿈과 맞는 장면만</p>
               <div class="examples-list" id="dream-example-list"></div>
               <p class="hint">실제로 꿈에서 본 내용과 맞는 문장만 골라 주세요.</p>
             </div>
