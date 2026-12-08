@@ -1114,12 +1114,16 @@ function liteExtract(text){
   else if(/도망쳤|벗어났|빠져나(왔|간)/.test(text))f.outcome="escaped";
   else if(/멈췄|끝났|해결|되찾|다시 찾|찾았/.test(text))f.outcome="resolved";
   else if(/(?:깨끗|말끔|싹|전부|다)\s?(?:하게|이|히)?\s?(?:치웠|청소했|정리했|닦았)|깨끗해졌/.test(text))f.outcome="resolved"; // 정리 완결 서사 (2026-12-05)
+  /* 실패·망침 서사 — 발표 폭망 꿈이 fact 공백으로 중립 퇴화하던 것 봉합 (2026-12-08). '도망치-'≠'망치-' 가드, 시험·면접의 '떨어지-'는 추락이 아니라 불합격 */
+  else if(/실패|폭망|낙방|불합격|엉망이 ?됐|엉망진창|(?:시험|대학|면접|입시|공시|오디션|승진)[^.!?]{0,6}떨어/.test(text)&&!/실패하지 ?않|망하지 ?않/.test(text))f.outcome="unresolved";
+  else if(/망쳤|망치|망했|망하는/.test(text)&&!/도망/.test(text))f.outcome="unresolved";
   else if(/향하는|향했|가는 중|매달려|버티/.test(text))f.outcome="in_progress";
   /* 반복 서사 — '계속/자꾸/끝없이 + 나타나·생기·쫓아' 류는 끝을 못 본 진행형 전개 (2026-12-03 — 괴물 전쟁 꿈 facts 공백 봉합) */
   if(!f.outcome&&/(계속|자꾸|끝없이)[^.!?]{0,10}(나타나|생겨|생기|쫓아|몰려|이어지|반복)/.test(text))f.outcome="in_progress";
   if(/무서|두려|공포|놀라|놀랐|소름/.test(text))f.emotion="fear";
   if(/브레이크|통제.{0,4}(불능|상실)|멈출 수 없/.test(text))f.control="lost";
-  if(/떨어지|떨어졌|추락|낙하|굴러 ?떨어|미끄러져 ?떨어/.test(text)&&!/뛰어내|날아올|착지/.test(text)){f.trajectory="down";if(!f.control)f.control="lost";}
+  if(!f.control&&/준비(?:가|도|를|는)? ?(?:하나도 ?|전혀 ?|제대로 ?)?(?:안|못|덜) ?[되돼했]|말이 (?:안 ?나오|막히)|머릿?속이 (?:하얘|새하얘)|(?:대본|글씨|글자|자료|화면|내용|문제)[^.!?]{0,8}(?:안 ?보이|보이지 ?않)/.test(text))f.control="lost"; // 수행불안 서사 — 준비 안 됨·대본 안 보임 (2026-12-08)
+  if(/떨어지|떨어졌|추락|낙하|굴러 ?떨어|미끄러져 ?떨어/.test(text)&&!/뛰어내|날아올|착지|(?:시험|대학|면접|입시|공시|오디션|승진)[^.!?]{0,6}떨어/.test(text)){f.trajectory="down";if(!f.control)f.control="lost";}
   let goal=null;
   const gm=text.match(/([가-힣]{1,8}(?:한테|에게|께))\s*돌아가/)||text.match(/([가-힣]{1,6})(?:으로|로)\s*(?:돌아가|향하)/);
   if(gm)goal={서술:gm[1].trim()+" 돌아가기",status:/도착했|만났|돌아왔/.test(text)?"달성":"진행중"};
