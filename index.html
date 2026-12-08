@@ -159,6 +159,15 @@ textarea{width:100%;min-height:140px;border:1px solid var(--hair);border-radius:
 :root[data-theme=light] textarea{background:var(--void)}
 textarea::placeholder{color:var(--silver3)}
 textarea:focus{outline:1px solid var(--amber);outline-offset:-1px;border-color:transparent}
+.dream-examples{display:grid;gap:8px}
+.dream-examples[hidden]{display:none}
+.dream-examples p{margin:0}
+.dream-examples .examples-label{color:var(--silver);font-size:12px;font-weight:700}
+.dream-examples .examples-list{display:flex;flex-wrap:wrap;gap:8px}
+.dream-example{padding:8px 12px;min-height:44px;border:1px solid var(--hair2);border-radius:10px;
+  background:transparent;color:var(--silver);font:inherit;font-size:12px;text-align:left;cursor:pointer}
+.dream-example:hover,.dream-example:focus-visible{border-color:var(--amber);background:var(--amber-soft)}
+.dream-example:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 .seg{display:flex;gap:8px;background:transparent;border-radius:0;padding:0}
 .cardrow{display:flex;flex-direction:column;gap:14px}
 /* 버튼 높이: 리스트·스와이프 약 30px, 꿈 읽어보기 약 38px — 둘 사이 차이를 두어 주 버튼이 보이게 */
@@ -808,6 +817,11 @@ textarea::placeholder{color:var(--silver2);opacity:1}
           </div>
           <div class="card input-card">
             <textarea id="dream" placeholder="어젯밤 꿈을 편하게 적어주세요. 장면·행동·결말·느낌이 들어가면 해석이 정확해집니다.&#10;예) 언 강에서 가족들이랑 낚시를 했는데 던질 때마다 물고기가 잡혔어.&#10;키워드만 적어도 됩니다 — 예) 이빨 빠지는 꿈 → 사전처럼 조건별 해석을 한 번에 보여드려요."></textarea>
+            <div class="dream-examples" id="dream-examples" role="group" aria-labelledby="dream-examples-label" hidden>
+              <p class="examples-label" id="dream-examples-label">이어 쓰기 예시</p>
+              <div class="examples-list" id="dream-example-list"></div>
+              <p class="hint">실제로 꿈에서 본 내용과 맞는 문장만 골라 주세요.</p>
+            </div>
             <div class="hint"><svg class="i"><use href="#i-shield"/></svg>개인정보는 적지 말아 주세요 · 기록은 이 브라우저에만 저장되고 서버로 원문을 보관하지 않습니다.</div>
             <div class="cardrow">
               <div class="seg">
@@ -1366,6 +1380,186 @@ function pickCards(ex,eng){
 }
 
 /* ── 플로우 ─────────────────────────────── */
+// 짧은 별칭은 단어의 시작과 조사 뒤 경계를 확인한다. 예를 들어 '집중'은 '집'이 아니다.
+const dreamSubject=(terms,context)=>new RegExp(`(?:^|[^가-힣])(?:${terms})(?=(?:(?:이었|였)(?:어요|어|습니다|고|던|는데|다)?|이에요|예요|입니다|이랑|하고|에서|에게|한테|으로|처럼|까지|부터|이|가|을|를|은|는|에|의|도|만|와|과|랑|로|께|꿈)?(?:[^가-힣]|$))${context?`|${context.source}`:""}`);
+
+// 기존 세 상징 이후, 배포 KB의 web_signal.n 상위 20개 순서다. 예문은 수집 사례와 규칙의 조건을 참고해 작성했다.
+const DREAM_EXAMPLES={
+  tooth:{prompt:/(?:이빨|치아|앞니|어금니|윗니|아랫니|(?:^|[^가-힣])이[가는를]?)\s*[^.!?]{0,12}(?:빠지|빠져|빠졌|빠진|뽑)/,
+    examples:[
+      {text:"빠진 이는 앞니였어요.",mentioned:/앞니|어금니|윗니|아랫니/},
+      {text:"이가 빠진 자리에서 피가 났어요.",mentioned:/피가|피도|피는|출혈/},
+      {text:"빠진 이는 어금니였어요.",mentioned:/앞니|어금니|윗니|아랫니/}
+    ]},
+  snake:{prompt:/(?:^|[^가-힣])(?:(?:큰|작은|검은|하얀)\s*)?(?:뱀|독사|구렁이)/,
+    examples:[
+      {text:"뱀이 저를 물었어요.",mentioned:/물었|물렸|무는|물리|물린/},
+      {text:"하얀 뱀이었어요.",mentioned:/흰|하얀|하얬|검은|까만|검정|빨간|붉은|초록|분홍|노란|색깔/},
+      {text:"뱀이 제 몸을 감았어요.",mentioned:/감았|감겼|감긴|감는|휘감/}
+    ]},
+  fish:{prompt:/물고기|붕어|낚시/,
+    examples:[
+      {text:"물고기를 잡았어요.",mentioned:/잡았|잡혔|잡힌|낚았|낚은/},
+      {text:"물고기가 아주 컸어요.",mentioned:/큰\s*물고기|커다란|거대|컸|크기가/},
+      {text:"물고기 여러 마리가 모여 있었어요.",mentioned:/마리|물고기\s*떼|모여|무리/}
+    ]},
+  family_member:{prompt:dreamSubject("가족|부모님|부모|엄마|아빠|어머니|아버지|할머니|할아버지|남편|아내|형제|자매|동생|언니|누나|오빠|형님|아들|딸|사촌"),
+    examples:[
+      {text:"오랜만에 만나서 이야기를 나눴어요.",mentioned:/오랜만|이야기|대화|얘기/},
+      {text:"가족이 저를 찾아왔어요.",mentioned:/찾아왔|찾아오|방문/},
+      {text:"잠깐 헤어졌다가 다시 만났어요.",mentioned:/헤어졌|헤어지|다시 만|되찾/}
+    ]},
+  food_item:{prompt:dreamSubject("음식|식사|밥|고기|소고기|돼지고기|닭고기|과일|딸기|복숭아|빵|과자|라면|김치|만두|케이크|떡|달걀|계란"),
+    examples:[
+      {text:"한 입 먹어 봤어요.",mentioned:/먹|한 입|맛봤/},
+      {text:"누군가 제게 음식을 건네줬어요.",mentioned:/받았|건넸|건네|선물/},
+      {text:"음식이 상 위에 가득했어요.",mentioned:/상 위|밥상|가득|잔뜩/}
+    ]},
+  pregnancy:{prompt:/(?:^|[^가-힣])(?:임신(?=[^가-힣]|$|했|하|한|이|을)|(?:아기|아이|애)(?:를)?\s*가졌)/,
+    examples:[
+      {text:"배가 눈에 띄게 불러 있었어요.",mentioned:/배가 불|배가 많이 불|배가 커|만삭/},
+      {text:"가족에게 임신 소식을 전했어요.",mentioned:/소식|알렸|말했|전했/},
+      {text:"꿈에서 아기를 낳았어요.",mentioned:/낳았|낳는|출산/}
+    ]},
+  head_face:{prompt:dreamSubject("머리|얼굴|두상|이마|콧등|입술|머리카락"),
+    examples:[
+      {text:"거울로 자세히 들여다봤어요.",mentioned:/거울|들여다봤/},
+      {text:"낯선 사람의 얼굴이었어요.",mentioned:/낯선|모르는 사람|처음 보는 사람/},
+      {text:"얼굴에 작은 뾰루지가 보였어요.",mentioned:/뾰루지|부스럼|여드름/}
+    ]},
+  shrine_ritual:{prompt:/(?:^|[^가-힣])(?:제사|제상|분향|성묘|예배|기도|차례를\s*지내|굿을|절(?:에|에서|로)\s)/,
+    examples:[
+      {text:"조용히 기도했어요.",mentioned:/기도|빌었/},
+      {text:"향을 피웠어요.",mentioned:/향을|분향/},
+      {text:"제상 앞에서 절을 했어요.",mentioned:/절을|절했|절하는/}
+    ]},
+  road:{prompt:dreamSubject("길|도로|대로|갈림길|골목길"),
+    examples:[
+      {text:"길이 두 갈래로 나뉘었어요.",mentioned:/갈래|갈림길|나뉘|갈라/},
+      {text:"주변이 어두워서 길이 잘 보이지 않았어요.",mentioned:/어두|깜깜|캄캄|길이 잘 보이지/},
+      {text:"길을 따라 한참 걸었어요.",mentioned:/걸었|걸어|걷는/}
+    ]},
+  house:{prompt:dreamSubject("집|우리\\s*집|아파트|건물|마당|방|거실|지붕|창문|베란다|복도|옥상"),
+    examples:[
+      {text:"처음 보는 집이었어요.",mentioned:/처음 보는|낯선 집|새 집|익숙한 집/},
+      {text:"집 안으로 들어갔어요.",mentioned:/들어갔|들어가|들어왔|안에 있었/},
+      {text:"천장에서 물이 떨어졌어요.",mentioned:/물.{0,8}(?:떨어|새|샜|샌)|누수/}
+    ]},
+  baby:{prompt:dreamSubject("아기|갓난\\s*아기|신생아"),
+    examples:[
+      {text:"아기를 품에 안았어요.",mentioned:/안았|안고|안은|품에|업었/},
+      {text:"아기가 갑자기 울기 시작했어요.",mentioned:/울기|울었|울고|우는/},
+      {text:"아기가 혼자 걷기 시작했어요.",mentioned:/걷|걸었|걸어/}
+    ]},
+  tree:{prompt:dreamSubject("나무|수목|고목|꽃|화분|야생화"),
+    examples:[
+      {text:"가지에 꽃이 활짝 피어 있었어요.",mentioned:/꽃.{0,6}(?:피|폈)|만개|활짝/},
+      {text:"줄기를 붙잡고 위로 올라갔어요.",mentioned:/나무.{0,10}(?:올라|탔)|줄기를|오르는/},
+      {text:"잎이 말라 있었어요.",mentioned:/말라|말랐|시들|마른/}
+    ]},
+  household_object:{prompt:dreamSubject("물건|생활용품|이불|침대|침구|베개|커튼|열쇠|냄비|접시|컵|의자|책상|밥상|냉장고|휴대폰|핸드폰|전화기|컴퓨터|안경|수저|가구"),
+    examples:[
+      {text:"예전에 쓰던 물건이었어요.",mentioned:/예전|오래된|낡은|쓰던/},
+      {text:"물건 한쪽이 망가져 있었어요.",mentioned:/망가|부서|깨졌|찢어|고장/},
+      {text:"물건을 어디에 뒀는지 한참 찾았어요.",mentioned:/찾았|찾아|찾는|잃어|없어졌/}
+    ]},
+  sky:{prompt:dreamSubject("하늘|하늘문|천문"),
+    examples:[
+      {text:"하늘이 맑고 밝았어요.",mentioned:/맑|밝았|밝은/},
+      {text:"하늘이 갑자기 어두워졌어요.",mentioned:/어두|깜깜|캄캄/},
+      {text:"고개를 들어 한참 바라봤어요.",mentioned:/고개|한참 바라|올려다/}
+    ]},
+  water_body:{prompt:dreamSubject("물|강|강물|바다|호수|냇물|계곡물|파도|해일|홍수|폭포|얼음"),
+    examples:[
+      {text:"바닥이 보일 만큼 물이 맑았어요.",mentioned:/맑|투명|바닥이 보/},
+      {text:"물이 흙탕물처럼 탁했어요.",mentioned:/흙탕|탁했|탁한|흐렸/},
+      {text:"물에 발을 담갔어요.",mentioned:/발.{0,4}담|발목까지/}
+    ]},
+  bridge:{prompt:dreamSubject("교량|육교|철교|돌다리|나무\\s*다리",
+    /(?:^|[^가-힣])다리(?:를|가|는)?\s+(?:건너|건넜|무너졌|놓여|놓인|위(?:에|에서)|아래(?:에|로)|밑(?:에|으로))/),
+    examples:[
+      {text:"다리 위에서 잠깐 멈춰 섰어요.",mentioned:/멈춰|멈췄/},
+      {text:"다리 아래로 물이 흐르고 있었어요.",mentioned:/다리\s*(?:밑|아래)|물이 흐르/},
+      {text:"다리를 건너 반대편에 도착했어요.",mentioned:/건넜|건너갔|반대편|건너편/}
+    ]},
+  vehicle:{prompt:dreamSubject("자동차|버스|마을버스|기차|지하철|택시|트럭|오토바이|자전거|마차|교통사고",
+    /(?:^|[^가-힣])차(?:를|가|에|는)?\s+(?:탔|타고|타는|운전|시동|주차|달렸|멈췄|막혔|고장|부딪)/),
+    examples:[
+      {text:"제가 직접 운전했어요.",mentioned:/운전|핸들을 잡/},
+      {text:"타고 가던 것이 갑자기 멈췄어요.",mentioned:/멈췄|멈춰|고장/},
+      {text:"목적지에 도착하기 전에 깼어요.",mentioned:/도착|목적지|깼/}
+    ]},
+  emotional_expression:{prompt:dreamSubject("울음|웃음|노래|춤|풍악|연주|악기",
+    /(?:^|[^가-힣])(?:울었|울고 있었|웃었|웃고 있었|울기 시작|웃기 시작|춤췄|노래했|연주했)/),
+    examples:[
+      {text:"주변 사람들도 같은 반응을 보였어요.",mentioned:/주변 사람|다 같이|함께|모두/},
+      {text:"소리가 주변에 크게 울렸어요.",mentioned:/울렸|울려 퍼|큰 소리/},
+      {text:"소리가 멈추자 주변이 조용해졌어요.",mentioned:/소리가 멈|조용해|갑자기 멎/}
+    ]},
+  cat:{prompt:dreamSubject("고양이|길고양이|새끼\\s*고양이"),
+    examples:[
+      {text:"고양이가 제게 다가왔어요.",mentioned:/다가왔|다가오|다가온/},
+      {text:"고양이가 저를 할퀴었어요.",mentioned:/할퀴|할퀸|할퀼/},
+      {text:"고양이가 어디론가 숨어 버렸어요.",mentioned:/숨었|숨어|숨는/}
+    ]},
+  insect:{prompt:dreamSubject("벌레|곤충|구더기|바퀴벌레|모기|파리|벼룩|빈대|지렁이|지네|개미|누에|회충"),
+    examples:[
+      {text:"벌레가 여러 마리 모여 있었어요.",mentioned:/마리|가득|잔뜩|모여|무리/},
+      {text:"벌레가 제 몸에 붙었어요.",mentioned:/몸에|팔에|다리에|붙었|붙어/},
+      {text:"벌레를 잡았어요.",mentioned:/잡았|잡고|잡힌/}
+    ]},
+  dog:{prompt:dreamSubject("강아지|반려견|큰\\s*개|작은\\s*개|(?<![0-9한두세네몇열]\\s)개"),
+    examples:[
+      {text:"강아지가 저를 따라왔어요.",mentioned:/따라왔|따라오|쫓아왔/},
+      {text:"개가 크게 짖었어요.",mentioned:/짖었|짖는|짖기|짖어/},
+      {text:"가까이 가서 쓰다듬었어요.",mentioned:/쓰다듬|어루만졌/}
+    ]},
+  marriage:{prompt:dreamSubject("결혼|결혼식|웨딩|신랑|신부|식장",
+    /(?:^|[^가-힣])결혼(?:했|하|한|할)/),
+    examples:[
+      {text:"식장에 사람들이 많이 모였어요.",mentioned:/사람들이 많이|하객|모였/},
+      {text:"결혼 상대의 얼굴이 낯설었어요.",mentioned:/낯설|낯선|모르는 사람|처음 보는 사람/},
+      {text:"식을 시작하기 전에 꿈에서 깼어요.",mentioned:/시작하기 전|시작도 못|깼/}
+    ]},
+  pig:{prompt:dreamSubject("돼지|멧돼지|새끼\\s*돼지"),
+    examples:[
+      {text:"돼지가 제 쪽으로 다가왔어요.",mentioned:/다가왔|다가오|다가온/},
+      {text:"제가 돼지를 잡았어요.",mentioned:/잡았|잡고|잡힌/},
+      {text:"돼지를 놓쳐서 눈앞에서 사라졌어요.",mentioned:/놓쳤|놓쳐|놓친|사라졌|달아났/}
+    ]}
+};
+
+function renderDreamExamples(){
+  const dream=$("dream"), panel=$("dream-examples"), list=$("dream-example-list");
+  const text=dream.value.trim();
+  const sentences=text.split(/[.!?。！？…\n]+/).filter(part=>part.trim());
+  const topics=text.length<=52&&sentences.length===1?Object.values(DREAM_EXAMPLES):[];
+  // 짧은 문장에 여러 상징이 나오면 끝에서 가장 가까운 상징으로 이어 쓴다.
+  let position=-1, selected=[];
+  for(const {prompt,examples} of topics){
+    const found=text.search(prompt);
+    if(found>position){position=found;selected=examples;}
+  }
+  const examples=selected.filter(({mentioned})=>!mentioned.test(text));
+  panel.hidden=!examples.length;
+  list.replaceChildren(...examples.map(({text:example})=>{
+    const card=document.createElement("button");
+    card.type="button";
+    card.className="dream-example";
+    card.textContent=example;
+    card.onclick=()=>{
+      const current=dream.value.trimEnd();
+      const separator=/[.!?。！？…]$/.test(current)?" ":/[,，]$/.test(current)?"\n":". ";
+      dream.value=current+separator+example;
+      renderDreamExamples();
+      dream.focus();
+      dream.setSelectionRange(dream.value.length,dream.value.length);
+    };
+    return card;
+  }));
+}
+$("dream").addEventListener("input",renderDreamExamples);
+
 $("go").onclick=async()=>{
   const text=$("dream").value.trim();
   // 짧은 키워드 입력 → 상징 사전 조회 (판정 없음, KB 규칙 나열)
@@ -1521,9 +1715,10 @@ function renderDict(hits,raw){
     </div>
   </div>`;
   $("dict-back").onclick=()=>show("v-input");
-  $("dict-narr").onclick=()=>{show("v-input");
+  $("dict-narr").onclick=()=>{
     const first=hits[0]&&(hits[0].surf||hits[0].c.aliases[0])||"";
     if(first&&!$("dream").value.trim())$("dream").value=first+" 꿈을 꿨는데, ";
+    show("v-input");
     $("dream").focus();};
   $("v-dict").querySelectorAll(".dict-chips").forEach(bar=>{
     bar.querySelectorAll(".fchip").forEach(b=>b.onclick=()=>{
@@ -1553,6 +1748,7 @@ function dictGap(kws,raw){
 }
 
 function show(id){ for(const v of["v-input","v-loading","v-swipe","v-result","v-dict"]) $(v).hidden=(v!==id);
+  if(id==="v-input")renderDreamExamples();
   if(id!=="v-result")window.scrollTo({top:0,behavior:"instant"}); }
 function setStep(i){ const els=$("load-steps").children;
   for(let k=0;k<els.length;k++) els[k].className="step "+(k<i?"done":k===i?"now":"wait"); }
