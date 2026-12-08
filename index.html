@@ -1059,11 +1059,30 @@ function sanitize(o){
 }
 /* 라이트 모드 — 별칭·키워드 간이 추출 */
 function liteExtract(text){
+  // 문장이 바뀌어도 같은 장면일 수 있으므로 명시적인 전환에만 나눈다.
+  const transitions=/(?:[.!?。！？,，]+\s*|\n\s*)(?=(?:그\s*다음(?:에|에는|엔)?|그\s*뒤(?:에|에는|엔)?|그러고 나서|잠시 뒤(?:에|에는)?|나중에|집에 돌아와서는|다음 장면에서|장면이 바뀌고)(?=\s|[,，]|$))/;
+  const parts=text.split(transitions).map(part=>part.trim()).filter(Boolean);
+  const scenes=(parts.length?parts:[text]).map(liteScene);
+
+  /* 비꿈 입력 휴리스틱 — 전체 입력에 적용해 장면 사이의 꿈 표지가 사라지지 않게 한다. */
+  const NONDREAM=/\[[^\]]{2,40}\]|기자|뉴스|칼럼|프로필|나이 |본명|구매|가격|할인|배송|후기|모집|프로그램|어린이집|학부모|학원|강사|클래스|작사|작곡|성경|말씀|목사|설교|극장|개봉|방송|출연|인터뷰|문의|예약|이벤트|희망|교환|구함|양도|판매합니다|삽니다/;
+  const ASPIRE=/꿈꾸(?:는|던|며|다|고|기|면|었)|꿈꾼다|꿈[을도] ?(?:향|이루|펼치|키우|좇|품|못|접|포기)|꿈같은|[가-힣]{2,}의 꿈(?=\s*$|\s*[|·,—-])/;
+  const DREAMSIG=/꿈을 ?꿨|꿈 ?꿨|꿈에서|꿈에 [가-힣]|[는은던] 꿈(?=\s*$|[.,!?~]|을|이|인데| ?해몽)|꿈이었|꿈 ?해몽|꿈인데|꿈이야기|태몽/;
+  // 꿈이라는 단어가 없어도 비꿈 정황이 없으면 꿈으로 읽는다.
+  const nondream=(NONDREAM.test(text)||ASPIRE.test(text))&&!DREAMSIG.test(text);
+  const gm=text.match(/([가-힣]{1,8}(?:한테|에게|께))\s*돌아가/)||text.match(/([가-힣]{1,6})(?:으로|로)\s*(?:돌아가|향하)/);
+  const goal=gm?{서술:gm[1].trim()+" 돌아가기",status:/도착했|만났|돌아왔/.test(text)?"달성":"진행중"}:null;
+  return {raw:text,nondream,scenes,narrative_context:[],u_notes:[],psych_note:null,goal};
+}
+
+function liteScene(summary){
   const cons=[];
   /* 한 글자 별칭(뱀·불·돈·똥·피·차…)은 조사 경계로 매칭 — '불이/돈을'은 잡고 '비행기/돈가스'는 차단 (2026-10-02) */
   const ONE_SKIP={"먹":1,"널":1,"분":1,"신":1,"낫":1,"입":1,"함":1,"이":1}; // 동사·일상어 충돌(먹는/널/5분/신다/함께) — 2자 별칭으로만
   /* 붙여쓰기 보정 — 수식어+상징이 붙은 표기('빨간뱀')를 띄워 1자 경계 매칭이 닿게 (imp-004, 2026-10-27) */
-  text=text.replace(/(빨간|파란|노란|하얀|까만|검은|커다란|조그만|새끼)(?=[가-힣])/g,"$1 ").replace(/ㅈㅅ/g,"자살");
+  let text=summary.replace(/(빨간|파란|노란|하얀|까만|검은|커다란|조그만|새끼)(?=[가-힣])/g,"$1 ").replace(/ㅈㅅ/g,"자살");
+  // 바로 뒤의 등장·관찰 부정이 걸린 명사만 가린다. 뒤에서 같은 상징이 실제로 나오면 다시 잡힌다.
+  text=text.replace(/(^|[^\p{L}\p{N}])[\p{L}\p{N}]+\s+(?=(?:(?:전혀|아예|끝까지|한 번도)\s+)?(?:(?:나오|나타나|등장하|보이|보)지\s*(?:않|못)|(?:안|못)\s+(?:나오|나왔|나타나|등장하|등장했|보이|보였|봤)))/gu,"$1");
   /* ② 부정어 가드(2026-11-11 유경 승인): '안/못/않+죽-', '죽지 않-'은 죽음 사건이 아니다 —
      '계속 안죽어서'가 죽음으로 추출돼 재생 길 rule이 발화하던 오염 차단. 매칭에만 쓰고 표시용 raw는 유지. */
   const mt=text.replace(/(?:안|못|않)\s?죽|죽\s?지\s?[를도가은는]?\s?(?:않|못|말)/g,m=>m.replace(/죽/g,"〇"));
@@ -1156,7 +1175,8 @@ function liteExtract(text){
   /* 구조 서사 — 누군가 구해줌(타인 작용) / 위협을 제압·격퇴 (2026-10-08, 실꿈 체감 사례) */
   if(/구해 ?주|구해 ?줬|구출|구조(돼|되|해)|살려 ?주|살려 ?줬/.test(text)){f.outcome="resolved";f.agency="other";}
   else if(/때려 ?눕|제압|물리쳤|무찔|쫓아냈|격퇴/.test(text))f.outcome="resolved";
-  else if(/잡혔|붙잡/.test(text))f.outcome="caught";
+  // 물고기가 그물에 잡히는 사건은 꿈꾼 사람이 붙잡힌 결말과 구분한다.
+  else if(/잡혔|붙잡/.test(text.replace(/(?:물고기|생선|붕어)(?:가|는|도)?\s+(?:그물에\s+)?잡혔/g,"")))f.outcome="caught";
   else if(/도망쳤|벗어났|빠져나(왔|간)/.test(text))f.outcome="escaped";
   else if(/멈췄|끝났|해결|되찾|다시 찾|찾았/.test(text))f.outcome="resolved";
   else if(/(?:깨끗|말끔|싹|전부|다)\s?(?:하게|이|히)?\s?(?:치웠|청소했|정리했|닦았)|깨끗해졌/.test(text))f.outcome="resolved"; // 정리 완결 서사 (2026-12-05)
@@ -1170,21 +1190,7 @@ function liteExtract(text){
   if(/브레이크|통제.{0,4}(불능|상실)|멈출 수 없/.test(text))f.control="lost";
   if(!f.control&&/준비(?:가|도|를|는)? ?(?:하나도 ?|전혀 ?|제대로 ?)?(?:안|못|덜) ?[되돼했]|말이 (?:안 ?나오|막히)|머릿?속이 (?:하얘|새하얘)|(?:대본|글씨|글자|자료|화면|내용|문제)[^.!?]{0,8}(?:안 ?보이|보이지 ?않)/.test(text))f.control="lost"; // 수행불안 서사 — 준비 안 됨·대본 안 보임 (2026-12-08)
   if(/떨어지|떨어졌|추락|낙하|굴러 ?떨어|미끄러져 ?떨어/.test(text)&&!/뛰어내|날아올|착지|(?:시험|대학|면접|입시|공시|오디션|승진)[^.!?]{0,6}떨어/.test(text)){f.trajectory="down";if(!f.control)f.control="lost";}
-  let goal=null;
-  const gm=text.match(/([가-힣]{1,8}(?:한테|에게|께))\s*돌아가/)||text.match(/([가-힣]{1,6})(?:으로|로)\s*(?:돌아가|향하)/);
-  if(gm)goal={서술:gm[1].trim()+" 돌아가기",status:/도착했|만났|돌아왔/.test(text)?"달성":"진행중"};
-  /* 비꿈 입력 휴리스틱 — 기사·상호·노래·쇼핑 등. 판정 대신 안내용 플래그 (2026-10-29 운영자 피드백) */
-  const NONDREAM=/\[[^\]]{2,40}\]|기자|뉴스|칼럼|프로필|나이 |본명|구매|가격|할인|배송|후기|모집|프로그램|어린이집|학부모|학원|강사|클래스|작사|작곡|성경|말씀|목사|설교|극장|개봉|방송|출연|인터뷰|문의|예약|이벤트|희망|교환|구함|양도|판매합니다|삽니다/;
-  /* 지향형 '꿈꾸다(바라다)'는 꿈 신호가 아니라 비꿈 신호 (2026-10-29 실측: 구판별 검출 0/22 → 신판별 17/19·실꿈 오탐 0) */
-  const ASPIRE=/꿈꾸(?:는|던|며|다|고|기|면|었)|꿈꾼다|꿈[을도] ?(?:향|이루|펼치|키우|좇|품|못|접|포기)|꿈같은|[가-힣]{2,}의 꿈(?=\s*$|\s*[|·,—-])/;
-  const DREAMSIG=/꿈을 ?꿨|꿈 ?꿨|꿈에서|꿈에 [가-힣]|[는은던] 꿈(?=\s*$|[.,!?~]|을|이|인데| ?해몽)|꿈이었|꿈 ?해몽|꿈인데|꿈이야기|태몽/;
-  const sig=DREAMSIG.test(text);
-  /* ① (2026-11-11 유경 승인): '꿈 단어 없음=비꿈' 폴백 제거 — 해몽 입력창에선 기본 전제가 꿈이다.
-     '벽에 개미들이…'처럼 꿈 단어 없이 장면부터 서술한 실꿈이 유보로 빠지던 오탐 봉합.
-     비꿈 처리는 NONDREAM·ASPIRE 양성 신호가 있을 때만(수집물 노이즈는 이 패턴이 계속 거른다). */
-  const nondream=(NONDREAM.test(text)||ASPIRE.test(text))&&!sig;
-  return {raw:text,nondream,scenes:[{summary:"간이 분석",facts:f,concepts:cons.slice(0,8)}],
-    narrative_context:[],u_notes:[],psych_note:null,goal};
+  return {summary,facts:f,concepts:cons.slice(0,8)};
 }
 function liteFacts(t,c){
   const f={};
@@ -1987,7 +1993,8 @@ function finish(){
   /* 장면별 읽기 — 꿈 문장을 의미 단위로 쪼개 상징→근거를 짝지어 보여줌 (결정적 조립·판정 비개입, 2026-10-10 사용자 피드백) */
   const segPanel=(()=>{
     const sc=cur.ex.scenes||[];
-    const bestFor=cid=>{const pool=e.evidence.filter(x=>x.rule.concept===cid).sort((a,b)=>b.score-a.score);
+    const evidenceFor=(cid,scene)=>e.evidence.filter(x=>x.rule.concept===cid&&(!scene||x.scene===scene));
+    const bestFor=(cid,scene)=>{const pool=evidenceFor(cid,scene).sort((a,b)=>b.score-a.score);
       return pool.find(x=>x.match>=1&&x.rule.direction!=="중립")||pool.find(x=>x.match>=1)||pool[0];};
     let rows=[];
     if(cur.ex.raw&&sc.length===1){ // 라이트: 쉼표·마침표 단위, 8자 미만 조각은 이웃과 병합
@@ -2000,17 +2007,18 @@ function finish(){
       }
       rows=segs.map((s,i)=>({seg:s,cons:bySeg[i]}));
     }else{
-      rows=sc.map(s2=>({seg:s2.요약||s2.summary||"장면",cons:s2.concepts||[]}));
+      rows=sc.map(s2=>({seg:s2.요약||s2.summary||"장면",cons:s2.concepts||[],scene:cur.ex.raw?s2:null}));
     }
     const seen=new Set();
     const lines=rows.map(r=>{
       const reads=r.cons.map(c2=>{
-        if(seen.has(c2.concept_id))return null; seen.add(c2.concept_id);
-        const b=bestFor(c2.concept_id); if(!b)return null;
+        if(seen.has(c2.concept_id))return null;
+        const b=bestFor(c2.concept_id,r.scene); if(!b)return null;
+        seen.add(c2.concept_id);
         /* 완전 일치 근거가 없는 상징은 조건부 claim을 단정 인용하지 않는다 — '무너진 적 없는 집'에 무너짐 흉이 인용되던 문제 (2026-10-10).
            단, 중립 '상징 정의'는 방향 단정이 아니라 인용해도 안전 */
         if(b.match<1){
-          const sym=e.evidence.filter(x=>x.rule.concept===c2.concept_id&&x.rule.direction==="중립").sort((a,b2)=>b2.score-a.score)[0];
+          const sym=evidenceFor(c2.concept_id,r.scene).filter(x=>x.rule.direction==="중립").sort((a,b2)=>b2.score-a.score)[0];
           if(sym)return `<p class="seg-r"><span class="chip dir-중립">상징</span><b>${esc(c2.surf||cLabel(c2.concept_id))}</b> — ${esc(sym.rule.claim.replace(/\.$/,""))} <span class="gr">· 전개가 더 잡히면 길흉도 가려 드려요</span></p>`;
           return `<p class="seg-r"><span class="chip grade">참고</span><b>${esc(c2.surf||cLabel(c2.concept_id))}</b> — 전개(어떻게 됐는지)에 따라 길흉이 갈리는 상징이에요. 이번 서술에는 그 전개가 잡히지 않아 판정에 약하게만 반영했어요.</p>`;
         }
