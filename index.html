@@ -753,6 +753,46 @@ textarea::placeholder{color:var(--silver2);opacity:1}
 .jbadge{font-size:var(--fs-meta)}
 /* 그래프 눈금·범례·라벨 */
 .bends,.blegend,.bhead b,.bhead span,.kg-legend,.kg-sub,.mono-tag,.explain-note{font-size:var(--fs-meta)}
+/* ── 오늘의 행운 카드 (2026-12-09, #17 대체) — 표시 전용 레이어 ── */
+.luck-entry{display:flex;align-items:center;gap:8px;width:100%;margin-top:14px;padding:11px 14px;
+  border:1px solid var(--hair2);border-radius:12px;background:var(--amber-soft);color:var(--silver2);
+  font:inherit;font-size:var(--fs-meta);letter-spacing:.02em;cursor:pointer;transition:border-color .2s;text-align:left}
+.luck-entry:hover,.luck-entry:focus-visible{border-color:var(--amber)}
+.luck-entry .lmoon{color:var(--amber);font-size:14px;line-height:1}
+.luck-entry .lgo{margin-left:auto;color:var(--amber);white-space:nowrap}
+.luck-overlay{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;
+  background:rgba(5,7,15,.8);backdrop-filter:blur(4px);opacity:0;pointer-events:none;transition:opacity .35s}
+.luck-overlay.show{opacity:1;pointer-events:auto}
+.luck-wrap{perspective:1400px}
+.luck-card{position:relative;width:286px;height:440px;transform-style:preserve-3d;cursor:pointer;
+  transform:translateY(26px) scale(.96);transition:transform .7s cubic-bezier(.4,.1,.2,1)}
+.luck-overlay.show .luck-card{transform:translateY(0) scale(1)}
+.luck-overlay.show .luck-card.flipped{transform:rotateY(180deg)}
+.luck-face{position:absolute;inset:0;backface-visibility:hidden;border-radius:20px;overflow:hidden;box-shadow:var(--sh-lg)}
+.luck-face.back{background:var(--void2)}
+.luck-face.back img{width:100%;height:100%;display:block;object-fit:cover}
+.luck-face.back .lb-fallback{display:flex;align-items:center;justify-content:center;height:100%;font-size:52px;color:var(--amber);border:1px solid var(--hair2);border-radius:20px}
+.luck-face.front{transform:rotateY(180deg);display:flex;flex-direction:column;align-items:center;
+  padding:28px 22px 20px;background:linear-gradient(180deg,var(--plate2) 0%,#161C33 100%);border:1px solid var(--hair2)}
+.luck-face.front::after{content:"";position:absolute;inset:7px;border:1px solid var(--hair);border-radius:14px;pointer-events:none}
+.lf-moon{width:46px;height:46px;border-radius:50%;background:var(--moon-dark);position:relative;overflow:hidden;box-shadow:0 0 26px 6px var(--glow)}
+.lf-moon::before{content:"";position:absolute;inset:0;border-radius:50%;background:#E7D5B2}
+.lf-moon::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--moon-dark);left:var(--ph,10px)}
+.lf-date{margin-top:14px;font-family:var(--mono);font-size:var(--fs-meta);letter-spacing:.25em;color:var(--silver3)}
+.lf-title{margin-top:8px;font-family:var(--serif);font-size:17px;letter-spacing:.14em;color:var(--silver)}
+.lf-num{margin-top:2px;font-family:var(--serif);font-size:60px;font-weight:700;color:var(--moon);line-height:1.15}
+.lf-denom{font-family:var(--mono);font-size:var(--fs-meta);letter-spacing:.2em;color:var(--silver3)}
+.lf-orn{display:flex;align-items:center;gap:10px;margin-top:12px;color:var(--amber);font-size:9px}
+.lf-orn::before,.lf-orn::after{content:"";width:52px;height:1px;background:var(--hair2)}
+.lf-line{margin:12px 0 0;font-family:var(--serif);font-size:14.5px;line-height:1.7;text-align:center;color:var(--silver)}
+.lf-chip{margin-top:14px;padding:5px 12px;border:1px solid var(--hair2);border-radius:999px;font-family:var(--mono);font-size:var(--fs-meta);letter-spacing:.08em;color:var(--silver2)}
+.lf-disc{margin-top:auto;font-size:var(--fs-meta);color:var(--silver3);text-align:center;line-height:1.5}
+.luck-hint,.luck-close{font:inherit;font-size:var(--fs-meta);color:var(--silver2);background:none;border:0}
+.luck-close{cursor:pointer;display:none}
+.luck-close:hover{color:var(--silver)}
+.luck-overlay.flipped-state .luck-hint{display:none}
+.luck-overlay.flipped-state .luck-close{display:block}
+@media (prefers-reduced-motion:reduce){.luck-overlay,.luck-card{transition:none}}
 /* 푸터 */
 .foot p,.foot .links{font-size:var(--fs-meta)}
 </style>
@@ -968,6 +1008,28 @@ textarea::placeholder{color:var(--silver2);opacity:1}
     <p>이 서비스는 전통 해몽 자료 간 일치도를 정리해 보여줍니다.<br>미래 예측·의료·심리 진단이 아닙니다.</p>
     <div class="links"><span>일치도 등급이란</span><span>자료 출처</span><span>개인정보</span></div>
   </footer>
+</div>
+
+<!-- 오늘의 행운 카드 오버레이 (#17 대체 — 고정 산식, 판정·엔진 무접촉, 2026-12-09) -->
+<div class="luck-overlay" id="luck-overlay" hidden>
+  <div class="luck-wrap">
+    <div class="luck-card" id="luck-card" role="button" aria-label="카드 뒤집기" tabindex="0">
+      <div class="luck-face back"><img src="cardback.svg" alt="" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><div class="lb-fallback" hidden>☾</div></div>
+      <div class="luck-face front">
+        <div class="lf-moon" id="luck-moon" aria-hidden="true"></div>
+        <div class="lf-date" id="luck-date"></div>
+        <div class="lf-title">오늘의 행운지수</div>
+        <div class="lf-num" id="luck-num"></div>
+        <div class="lf-denom">/ 100</div>
+        <div class="lf-orn" aria-hidden="true">✦</div>
+        <p class="lf-line" id="luck-line"></p>
+        <div class="lf-chip" id="luck-chip"></div>
+        <div class="lf-disc">전통 해몽을 오늘의 운세로 풀어 본 재미 지표예요</div>
+      </div>
+    </div>
+  </div>
+  <div class="luck-hint">카드를 눌러 오늘의 행운 보기</div>
+  <button class="luck-close" id="luck-close">↩ 해몽으로 돌아가기</button>
 </div>
 
 <script>
@@ -2248,6 +2310,10 @@ function finish(){
     </details>`:"";
   const obsN=(()=>{try{return loadJ().length+1;}catch(err){return 1;}})();
   const rset=`근거 ${String(obsN).padStart(3,"0")}`;
+  /* 오늘의 행운지수 — 고정 산식 round(50×(기울기+1)). 판정·기울기는 엔진 확정값 그대로, 유보는 산정 보류(진입 숨김) */
+  const luckOK=["길몽","흉몽","혼합","중립"].includes(e.call);
+  const luckScore=luckOK?Math.max(0,Math.min(100,Math.round(50*(e.balance+1)))):null;
+  const luckEntry=luckOK?`<button class="luck-entry" id="luck-entry" data-score="${luckScore}" data-call="${e.call}"><span class="lmoon" aria-hidden="true">☾</span>이 꿈으로 본 오늘의 행운<span class="lgo">카드 뒤집기 →</span></button>`:"";
   const left=`
     <p class="obs-log"><b>읽은 기록</b><span>${rset} · KB ${esc(String(KB.kb_version||""))}</span></p>
     <div class="verdict v-${e.call}">
@@ -2263,6 +2329,7 @@ function finish(){
         ${balScale}
         <div class="bhead" style="margin-top:6px"><b>근거 ${String(e.evidence.length).padStart(2,"0")}건 모두 반영</b>${legend}</div>
         ${bar}
+        ${luckEntry}
       </div>
     </div>
     ${segPanel}
@@ -2332,6 +2399,7 @@ function finish(){
     b.classList.toggle("on",cur.swipes[i]==="와닿음");
     updateLiked(); patchJournalSwipes();
   });
+  const lkb=$("luck-entry"); if(lkb)lkb.onclick=()=>openLuckCard(+lkb.dataset.score,lkb.dataset.call);
   if(isHold){ logGap(); renderCases("cases-out",gapKeywords()); if(MODE==="full") runApprox(); }
   /* LLM 합성 레이어 — 확정 판정(길/흉/혼합)에서만, sample 가용 환경(아티팩트)에서만. 중립·유보는 제외(중립은 한 줄이 정직, 유보는 approx 패널이 담당) */
   if(willSynth){
@@ -2669,6 +2737,38 @@ $("jexport").onclick=async()=>{
   try{ await navigator.clipboard.writeText(data); alert("내보내기가 제한된 환경이라 클립보드에 복사했어요."); }
   catch(e){ alert("내보내기를 사용할 수 없는 환경이에요."); }
 };
+
+/* ── 오늘의 행운 카드 (#17 대체) — 표시 전용. 점수·판정은 renderResult의 엔진 확정값에서 옴 ── */
+const LUCK_LINES=[
+  [20,"오늘은 한 박자 천천히.\n확인하고 움직이면 충분해요."],
+  [40,"서두르지 않아도 괜찮은 날이에요.\n중요한 일은 한 번 더 살펴봐요."],
+  [60,"무리 없는 하루예요.\n평소의 속도를 지켜요."],
+  [80,"가볍게 밀어붙여도 좋은 날이에요.\n미뤄둔 일을 꺼내 봐요."],
+  [101,"마음먹은 일을 시작하기 좋은 날이에요.\n기회가 보이면 잡아요."]];
+function openLuckCard(score,call){
+  const ov=$("luck-overlay"),card=$("luck-card"); if(!ov||!Number.isFinite(score))return;
+  const d=new Date(),yo=["일","월","화","수","목","금","토"][d.getDay()];
+  $("luck-date").textContent=`${d.getMonth()+1}월 ${d.getDate()}일 ${yo}요일`;
+  $("luck-num").textContent=score;
+  $("luck-line").innerHTML=esc((LUCK_LINES.find(b=>score<b[0])||LUCK_LINES[LUCK_LINES.length-1])[1]).replace(/\n/g,"<br>");
+  $("luck-chip").textContent=`어젯밤 꿈 · ${call}`;
+  $("luck-moon").style.setProperty("--ph",(46*score/100).toFixed(1)+"px");
+  card.classList.remove("flipped"); ov.classList.remove("flipped-state");
+  ov.hidden=false;
+  requestAnimationFrame(()=>requestAnimationFrame(()=>ov.classList.add("show")));
+}
+(function(){
+  const ov=$("luck-overlay"); if(!ov)return;
+  const card=$("luck-card");
+  const flip=()=>{ card.classList.add("flipped"); ov.classList.add("flipped-state"); };
+  card.onclick=flip;
+  card.onkeydown=ev=>{ if(ev.key==="Enter"||ev.key===" "){ ev.preventDefault(); flip(); } };
+  $("luck-close").onclick=()=>{
+    ov.classList.remove("show");
+    setTimeout(()=>{ ov.hidden=true; card.classList.remove("flipped"); ov.classList.remove("flipped-state"); },380);
+  };
+  ov.addEventListener("click",ev=>{ if(ev.target===ov)$("luck-close").click(); });
+})();
 </script>
 <script>
 /* 방문자 카운터(GoatCounter) — 공개 웹(github.io)에서만 로드. 쿠키 없음, 판정·엔진 무관 (2026-10-02 운영자 승인) */
