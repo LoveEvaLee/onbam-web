@@ -286,7 +286,7 @@ textarea:focus{outline:1px solid var(--amber);outline-offset:-1px;border-color:t
 .synth-narr{margin:6px 0 0;font-size:12px;line-height:1.85;color:var(--silver2);padding-bottom:8px;border-bottom:1px solid var(--hair)}
 .segrow{padding:8px 0 2px;border-bottom:1px dashed var(--hair)}
 .segrow:last-child{border-bottom:none}
-.seg-t{margin:0 0 4px;font-size:11px;color:var(--silver3);font-style:italic}
+.seg-t{margin:0 0 4px;font-size:11px;color:var(--silver3);font-style:italic;overflow-wrap:anywhere;white-space:pre-line}
 .seg-r{margin:0 0 7px;font-size:12.5px;line-height:1.8}
 .seg-r .chip{margin-right:7px;vertical-align:1px}
 .seg-r .gr{font-size:10px;color:var(--silver3)}
@@ -1142,15 +1142,68 @@ function liteExtract(text){
   const parts=text.split(transitions).map(part=>part.trim()).filter(Boolean);
   const scenes=(parts.length?parts:[text]).map(liteScene);
 
-  /* 비꿈 입력 휴리스틱 — 전체 입력에 적용해 장면 사이의 꿈 표지가 사라지지 않게 한다. */
-  const NONDREAM=/\[[^\]]{2,40}\]|기자|뉴스|칼럼|프로필|나이 |본명|구매|가격|할인|배송|후기|모집|프로그램|어린이집|학부모|학원|강사|클래스|작사|작곡|성경|말씀|목사|설교|극장|개봉|방송|출연|인터뷰|문의|예약|이벤트|희망|교환|구함|양도|판매합니다|삽니다/;
+  /* '뉴스를 봤어요', '기자에게 쫓겼어요'도 꿈 장면이 된다. 공지·기사 형식이나 거래 요청을 확인한다. */
+  const HEADER=/^\[(?:속보|단독|뉴스|공지|안내|보도자료|칼럼|인터뷰|모집|이벤트|노래|가사)\]\s+\S/;
+  const ARTICLE_TITLE=/^\[[^\]\n]{1,40}(?:가이드|리뷰|추천)\]\s*\S|^\[[^\]\n]{1,40}\][^\n]*상황별\s*\d+\s*가지/;
+  const SPOKEN_PAST=/(?:었|았|했|됐|였|렸|냈|났|왔|갔)(?:어요|죠|어)\s*[.!?…]*$/;
+  const DOCUMENT=/(?:^|\s)[가-힣]{2,5}\s+기자\s*[=｜|]|(?:(?:참가자|수강생|직원|회원)\s*모집|(?:신청|이용|예약|배송)\s*안내)\s*[.!?…]*$/;
+  const TRADE=/구매|가격|할인|배송|택배|재고|결제|주문|환불|예약|판매|교환|양도|사료/;
+  const REQUEST=/(?:문의(?:합니다|드립니다|드려요|할게요)?|알려\s*(?:주세요|주실\s*수\s*있나요)|얼마(?:인가요|예요|에요|입니까)|가능(?:한가요|할까요|합니까)|(?:구매|주문|예약)\s*(?:하고\s*싶어요|할게요)|삽니다|구합니다|구함)\s*[.!?…]*$/;
+  const LISTING=/(?:(?:판매|양도|교환)\s*(?:합니다|해요|원합니다)|팝니다)\s*[.!?…]*$/;
   const ASPIRE=/꿈꾸(?:는|던|며|다|고|기|면|었)|꿈꾼다|꿈[을도] ?(?:향|이루|펼치|키우|좇|품|못|접|포기)|꿈같은|[가-힣]{2,}의 꿈(?=\s*$|\s*[|·,—-])/;
   const DREAMSIG=/꿈을 ?꿨|꿈 ?꿨|꿈에서|꿈에 [가-힣]|[는은던] 꿈(?=\s*$|[.,!?~]|을|이|인데| ?해몽)|꿈이었|꿈 ?해몽|꿈인데|꿈이야기|태몽/;
   // 꿈이라는 단어가 없어도 비꿈 정황이 없으면 꿈으로 읽는다.
-  const nondream=(NONDREAM.test(text)||ASPIRE.test(text))&&!DREAMSIG.test(text);
+  const documentForm=DOCUMENT.test(text)||((HEADER.test(text)||ARTICLE_TITLE.test(text))&&!SPOKEN_PAST.test(text));
+  const tradeRequest=LISTING.test(text)||(TRADE.test(text)&&REQUEST.test(text));
+  const nondream=!DREAMSIG.test(text)&&(documentForm||tradeRequest||ASPIRE.test(text));
   const gm=text.match(/([가-힣]{1,8}(?:한테|에게|께))\s*돌아가/)||text.match(/([가-힣]{1,6})(?:으로|로)\s*(?:돌아가|향하)/);
-  const goal=gm?{서술:gm[1].trim()+" 돌아가기",status:/도착했|만났|돌아왔/.test(text)?"달성":"진행중"}:null;
+  const goal=gm?{서술:gm[1].trim()+" 돌아가기",status:/도착했|만났|돌아왔/.test(liteWhatHappened(text))?"달성":"진행중"}:null;
   return {raw:text,nondream,scenes,narrative_context:[],u_notes:[],psych_note:null,goal};
+}
+
+function liteWhatHappened(text){
+  // 완료된 행동만 읽을 때 사용한다. 원문과 등장한 대상은 별도로 보존한다.
+  return text
+    .replace(/(?<![가-힣])[가-힣]+?지(?:는|도)?[ \t]*(?:않[가-힣]*|못(?:[ \t]*(?:하|했|해|할|한)[가-힣]*)?|말(?:았|아|고)[가-힣]*)/g," ")
+    .replace(/(?<![가-힣])[가-힣]+?[ \t]*뻔(?:했|하였|해|하다)[가-힣]*/g," ")
+    .replace(/(?<![가-힣])[가-힣]+?(?:으려다|려다)[가-힣]*/g," ")
+    // 붙여쓴 안/못은 알려진 동사 어간만 가려 '안았어요' 등을 보존한다.
+    .replace(/(?<![가-힣])(?:안|못)(?:[ \t]+|(?=빠지|빠졌|낚|잡|붙잡|물리|물렸|무너지|무너졌|추락|떨어|죽|구해|먹|만나|만났|찾|받|도착|돌아))[가-힣]+/g," ");
+}
+
+function liteCatchTargets(text){
+  // 목적어가 붙은 능동형과 물고기가 잡히는 서술의 주어를 각각 읽는다.
+  const active=/(?:^|[^가-힣])([가-힣]+?)(?:을|를|도|만)\s*(?:(?:직접|결국|다시|가까스로|겨우|간신히|드디어)\s+)*(?=(?:붙)?잡았|잡고(?!\s*싶)|잡는\s*꿈|낚(?!시|싯))/g;
+  const passive=/(?:^|[^가-힣])([가-힣]+?)(?:이|가)\s*(?:[가-힣]+(?:에게|한테|에)\s+)?(?=(?:붙)?잡혔|(?:붙)?잡히)/g;
+  const bare=/(?:^|[^가-힣])([가-힣]+)\s+(?=(?:붙)?잡았|잡고(?!\s*싶)|잡는\s*꿈|낚(?!시|싯))/g;
+  const targets=[...text.matchAll(active),...text.matchAll(passive)].map(m=>m[1]);
+  for(const [,noun] of text.matchAll(bare)){
+    if(KB.extract_view.some(c=>c.aliases.includes(noun)))targets.push(noun);
+  }
+  return targets;
+}
+
+function liteSymbolColor(text,aliases){
+  const names=aliases.map(name=>name.replace(/[.*+?^$(){}|[\]\\]/g,"\\$&")).join("|");
+  const symbol="(?:"+names+")";
+  const boundary="(?=(?:이랑|으로|에게|한테|부터|까지|이|가|은|는|을|를|과|와|도|만|에|의)?(?:[^가-힣]|$))";
+  const colors=[
+    ["검정","시커먼|까만|검은(?:색)?|검정(?:색)?","검었|까맸|시커멨|검은색이었|검정색이었"],
+    ["흰색","새하얀|하얀(?:색)?|흰(?:색)?","하얬|희었|하얀색이었|흰색이었"],
+    ["붉은색","시뻘건|빨간(?:색)?|붉은(?:색)?","빨갰|붉었|빨간색이었|붉은색이었"],
+    ["황금색","황금색|황금빛|황금|금빛","황금색이었|황금빛이었|금빛이었"]
+  ].filter(([,modifier,description])=>{
+    const before=new RegExp("(?<![가-힣])(?:"+modifier+")\\s*"+symbol+boundary);
+    const after=new RegExp("(?<![가-힣])"+symbol+"(?:이|가|은|는)?\\s+(?:"+description+")");
+    return before.test(text)||after.test(text);
+  });
+  if(colors.length===1)return colors[0][0];
+}
+
+function liteToothRegrew(text){
+  const tooth="(?:이빨|치아|어금니|앞니|윗니|아랫니|덧니|이)(?:이|가|는|도)?\\s*";
+  const context="(?:(?:새로운|새로|새|빠진\\s*자리에)\\s*"+tooth+"(?:다시\\s*)?|"+tooth+"(?:다시|새로)\\s*)";
+  return new RegExp("(?<![가-힣])"+context+"(?:났|나왔|나고|나서|나더|나는|돋았|돋아났)").test(text);
 }
 
 function liteScene(summary){
@@ -1158,12 +1211,17 @@ function liteScene(summary){
   /* 한 글자 별칭(뱀·불·돈·똥·피·차…)은 조사 경계로 매칭 — '불이/돈을'은 잡고 '비행기/돈가스'는 차단 (2026-10-02) */
   const ONE_SKIP={"먹":1,"널":1,"분":1,"신":1,"낫":1,"입":1,"함":1,"이":1}; // 동사·일상어 충돌(먹는/널/5분/신다/함께) — 2자 별칭으로만
   /* 붙여쓰기 보정 — 수식어+상징이 붙은 표기('빨간뱀')를 띄워 1자 경계 매칭이 닿게 (imp-004, 2026-10-27) */
-  let text=summary.replace(/(빨간|파란|노란|하얀|까만|검은|커다란|조그만|새끼)(?=[가-힣])/g,"$1 ").replace(/ㅈㅅ/g,"자살");
+  let text=summary.replace(/(빨간|파란|노란|하얀|까만|검은|커다란|조그만|새끼)(?!색)(?=[가-힣])/g,"$1 ").replace(/ㅈㅅ/g,"자살");
   // 바로 뒤의 등장·관찰 부정이 걸린 명사만 가린다. 뒤에서 같은 상징이 실제로 나오면 다시 잡힌다.
   text=text.replace(/(^|[^\p{L}\p{N}])[\p{L}\p{N}]+\s+(?=(?:(?:전혀|아예|끝까지|한 번도)\s+)?(?:(?:나오|나타나|등장하|보이|보)지\s*(?:않|못)|(?:안|못)\s+(?:나오|나왔|나타나|등장하|등장했|보이|보였|봤)))/gu,"$1");
+  const happened=liteWhatHappened(text);
+  const toothRegrew=liteToothRegrew(text);
+  const catchTargets=liteCatchTargets(text);
+  const readFacts=(c,surf)=>liteFacts(text,happened,c,surf,catchTargets); // PR#21 부정 필터 + PR#22 장면 귀속 통합
   /* ② 부정어 가드(2026-11-11 유경 승인): '안/못/않+죽-', '죽지 않-'은 죽음 사건이 아니다 —
      '계속 안죽어서'가 죽음으로 추출돼 재생 길 rule이 발화하던 오염 차단. 매칭에만 쓰고 표시용 raw는 유지. */
-  const mt=text.replace(/(?:안|못|않)\s?죽|죽\s?지\s?[를도가은는]?\s?(?:않|못|말)/g,m=>m.replace(/죽/g,"〇"));
+  const hideNegatedDeath=s=>s.replace(/(?:안|못|않)\s?죽|죽\s?지\s?[를도가은는]?\s?(?:않|못|말)/g,m=>m.replace(/죽/g,"〇"));
+  const mt=hideNegatedDeath(text), eventText=happened===text?mt:hideNegatedDeath(happened);
   /* '약 30분'·'약 세 시간' = 대략(約) 용법 — 숫자(디지트는 즉시, 한글 수사는 단위 동반)가 이어지는 구간을 지우고 나서 약(藥)을 매칭 (2026-10-02) */
   const ONE_GUARD={"약":/약\s*(?:[0-9０-９]|(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|스물|서른|몇|수십|수백)\s*(?:분|시간|초|일|주|달|개월|년|미터|킬로|리|명|마리|개|번|차례|걸음|살|평|%))/g,
     "검":/검은|검게|검디/g, // '검은 연기'의 검정(形)이 검(劍)+조사 '은'으로 오인되던 것 차단 (2026-10-08 실측)
@@ -1177,8 +1235,8 @@ function liteScene(summary){
     "말":/(?:그|이|저|한|두|무슨|어떤|다른|좋은|나쁜|막|거짓|헛|빈|혼잣|아무)\s?말|말(?:을|도|이)?\s?(?:안\s?)?(?:했|하|한|해|걸|씀|못|지켰|지키|들었|듣)/g, // 발화 ≠ 말(馬)
     "꿀":/못\s?꿀|꿀\s?(?:줄|수)|꿀꿈/g, // '꿈도 못 꿀' ≠ 꿀(蜜)
     "새":/새(?=\s+[가-힣])(?!\s*(?:한|두|세|네|몇|여러|수십|수백|수천)\s*마리|\s*(?:떼|무리|둥지|새끼))/g}; // 관형사 '새'(new)+명사 ≠ 조류 — 수량사·떼·둥지만 조류로 (imp-075)
-  const one=a=>{if(ONE_SKIP[a])return false;
-    const t=ONE_GUARD[a]?mt.replace(ONE_GUARD[a],""):mt;
+  const one=(a,source)=>{if(ONE_SKIP[a])return false;
+    const t=ONE_GUARD[a]?source.replace(ONE_GUARD[a],""):source;
     return new RegExp("(^|[^가-힣])"+a+"(?:들)?(?=(?:꿈|보는|봤|본|나오|나왔|나와|위에|안에|밑에|옆에)?(?:이랑|이며|하고|이|가|을|를|은|는|에서|에선|에는|에|의|도|만|랑|으로|로|한테|에게|께서|께|부터|까지|처럼|보다|조차|마저)?(?:[^가-힣]|$))").test(t);};  // 상징+꿈/동사어간/위치 합성 허용, 복수 '들' 허용 (imp-004·qa-050·080·075)
   /* 2자 이상 별칭 가드 — '그대로/뜻대로'의 '대로'가 大路로 오인되던 것 차단 (2026-10-10 실측: 별장 꿈에 '사방 큰길' 인용) */
   /* 2자+ 오탐 가드 2차 (imp-003, 2026-10-27 QA 실측) */
@@ -1200,12 +1258,14 @@ function liteScene(summary){
     "자라":/자라서|자라고|자라나|자라났|자랐|자라면|자라던/g,
     "수수":/우수수|수수료|수수께끼|수수하/g,
     "새우":/새우잠/g}; 
-  const has=a=>{
+  const has=(a,source)=>{
     if(a==="고기"&&/낚시|낚아|낚았|낚는|그물|물고기/.test(text))return false; // 낚시 맥락의 고기=물고기 (qa-064)
-    return a.length>1?(MULTI_GUARD[a]?mt.replace(MULTI_GUARD[a],""):mt).includes(a):one(a);};
+    return a.length>1?(MULTI_GUARD[a]?source.replace(MULTI_GUARD[a],""):source).includes(a):one(a,source);};
+  const eventConcepts=["falling","death_event","rescue","killing_event"];
   for(const c of KB.extract_view){
-    const hit=c.aliases.find(has);
-    if(hit) cons.push({concept_id:c.concept_id,facts:liteFacts(text,c),surf:hit});
+    const source=eventConcepts.includes(c.concept_id)?eventText:mt;
+    const hit=c.aliases.find(alias=>has(alias,source));
+    if(hit) cons.push({concept_id:c.concept_id,facts:readFacts(c,hit),surf:hit});
   }
   /* 실명 사전 — 연예인·유명인 이름 인지 (KB.names, 2026-11-02 유경 지시).
      한글 경계(앞) + 호칭·조사 또는 비한글 경계(뒤)로만 매칭 — '덴마크/마크업'의 '마크',
@@ -1224,7 +1284,7 @@ function liteScene(summary){
       const nc=KB.extract_view.find(x=>x.concept_id===nm.c);
       const ex0=cons.find(x=>x.concept_id===nm.c);
       if(ex0){if(!ex0.named){ex0.surf=nm.n;ex0.named=1;}}
-      else cons.push({concept_id:nm.c,facts:nc?liteFacts(text,nc):{},surf:nm.n,named:1});
+      else cons.push({concept_id:nm.c,facts:nc?readFacts(nc,nm.n):{},surf:nm.n,named:1});
     }
   }catch(err){}
   /* 후처리 — 고인+친족 결합, 낚시 고기→물고기 (qa-076·064) */
@@ -1236,9 +1296,9 @@ function liteScene(summary){
         if(dp)dp.facts.known_person="가족";
       }
     }
-    if(/이(?:가|를|도)\s?(?:[가-힣]{1,6}\s?){0,2}(?:빠지|빠졌|빠진|부러|깨지|깨졌|흔들|썩)/.test(text)&&!cons.some(x=>x.concept_id==="tooth")){
+    if((toothRegrew||/이(?:가|를|도)\s?(?:[가-힣]{1,6}\s?){0,2}(?:빠지|빠졌|빠진|부러|깨지|깨졌|흔들|썩)/.test(text))&&!cons.some(x=>x.concept_id==="tooth")){
       const th=KB.extract_view.find(x=>x.concept_id==="tooth");
-      if(th)cons.push({concept_id:"tooth",facts:liteFacts(text,th),surf:"이"});
+      if(th)cons.push({concept_id:"tooth",facts:readFacts(th,"이"),surf:"이"});
     }
     if(/(?:남자친구|여자친구|남친|여친|남편|아내|애인)(?:가|이|을|를)?[^.]{0,14}(?:다른|모르는|낯선)\s?(?:여자|남자|사람)/.test(text)&&!cons.some(x=>x.concept_id==="infidelity")){
       const inf=KB.extract_view.find(x=>x.concept_id==="infidelity");
@@ -1246,44 +1306,68 @@ function liteScene(summary){
     }
     if(/낚시|낚아|낚았|그물/.test(text)&&/고기/.test(text)&&!cons.some(x=>x.concept_id==="fish")){
       const fi=KB.extract_view.find(x=>x.concept_id==="fish");
-      if(fi)cons.push({concept_id:"fish",facts:liteFacts(text,fi),surf:"고기"});
+      if(fi)cons.push({concept_id:"fish",facts:readFacts(fi,"고기"),surf:"고기"});
     }
   }catch(err){}
   const f={};
   if(/무사|다치지 않|멀쩡|살아남|살아 남|생존/.test(text))f.injury="none";
   /* 구조 서사 — 누군가 구해줌(타인 작용) / 위협을 제압·격퇴 (2026-10-08, 실꿈 체감 사례) */
-  if(/구해 ?주|구해 ?줬|구출|구조(돼|되|해)|살려 ?주|살려 ?줬/.test(text)){f.outcome="resolved";f.agency="other";}
-  else if(/때려 ?눕|제압|물리쳤|무찔|쫓아냈|격퇴/.test(text))f.outcome="resolved";
+  if(/구해 ?주|구해 ?줬|구출|구조(돼|되|해)|살려 ?주|살려 ?줬/.test(happened)){f.outcome="resolved";f.agency="other";}
+  else if(/때려 ?눕|제압|물리쳤|무찔|쫓아냈|격퇴/.test(happened))f.outcome="resolved";
   // 물고기가 그물에 잡히는 사건은 꿈꾼 사람이 붙잡힌 결말과 구분한다.
-  else if(/잡혔|붙잡/.test(text.replace(/(?:물고기|생선|붕어)(?:가|는|도)?\s+(?:그물에\s+)?잡혔/g,"")))f.outcome="caught";
-  else if(/도망쳤|벗어났|빠져나(왔|간)/.test(text))f.outcome="escaped";
-  else if(/멈췄|끝났|해결|되찾|다시 찾|찾았/.test(text))f.outcome="resolved";
-  else if(/(?:빠진 ?자리|새 ?(?:이빨|이|살|싹))[^.!?]{0,12}(?:돋아|돋았|나왔|자라|솟아)/.test(text))f.outcome="resolved"; // 상실 후 재생 완결 서사 (imp-074)
-  else if(/(?:깨끗|말끔|싹|전부|다)\s?(?:하게|이|히)?\s?(?:치웠|청소했|정리했|닦았)|깨끗해졌/.test(text))f.outcome="resolved"; // 정리 완결 서사 (2026-12-05)
+  else if(/잡혔|붙잡/.test(happened.replace(/(?:물고기|생선|붕어)(?:가|는|도)?\s+(?:그물에\s+)?잡혔/g,"")))f.outcome="caught";
+  else if(/도망쳤|벗어났|빠져나(왔|간)/.test(happened))f.outcome="escaped";
+  else if(/멈췄|끝났|해결|되찾|다시 찾|찾았/.test(happened))f.outcome="resolved";
+  else if(/(?:빠진 ?자리|새 ?(?:이빨|이|살|싹))[^.!?]{0,12}(?:돋아|돋았|나왔|자라|솟아)/.test(happened))f.outcome="resolved"; // 상실 후 재생 완결 서사 (imp-074)
+  else if(/(?:깨끗|말끔|싹|전부|다)\s?(?:하게|이|히)?\s?(?:치웠|청소했|정리했|닦았)|깨끗해졌/.test(happened))f.outcome="resolved"; // 정리 완결 서사 (2026-12-05)
   /* 실패·망침 서사 — 발표 폭망 꿈이 fact 공백으로 중립 퇴화하던 것 봉합 (2026-12-08). '도망치-'≠'망치-' 가드, 시험·면접의 '떨어지-'는 추락이 아니라 불합격 */
-  else if(/실패|폭망|낙방|불합격|엉망이 ?됐|엉망진창|(?:시험|대학|면접|입시|공시|오디션|승진)[^.!?]{0,6}떨어/.test(text)&&!/실패하지 ?않|망하지 ?않/.test(text))f.outcome="unresolved";
-  else if(/망쳤|망치|망했|망하는/.test(text)&&!/도망/.test(text))f.outcome="unresolved";
-  else if(/향하는|향했|가는 중|매달려|버티/.test(text))f.outcome="in_progress";
+  else if(/실패|폭망|낙방|불합격|엉망이 ?됐|엉망진창|(?:시험|대학|면접|입시|공시|오디션|승진)[^.!?]{0,6}떨어/.test(happened))f.outcome="unresolved";
+  else if(/망쳤|망치|망했|망하는/.test(happened)&&!/도망/.test(happened))f.outcome="unresolved";
+  else if(/향하는|향했|가는 중|매달려|버티/.test(happened))f.outcome="in_progress";
   /* 반복 서사 — '계속/자꾸/끝없이 + 나타나·생기·쫓아' 류는 끝을 못 본 진행형 전개 (2026-12-03 — 괴물 전쟁 꿈 facts 공백 봉합) */
-  if(!f.outcome&&/(계속|자꾸|끝없이)[^.!?]{0,10}(나타나|생겨|생기|쫓아|몰려|이어지|반복)/.test(text))f.outcome="in_progress";
+  if(!f.outcome&&/(계속|자꾸|끝없이)[^.!?]{0,10}(나타나|생겨|생기|쫓아|몰려|이어지|반복)/.test(happened))f.outcome="in_progress";
   if(/무서|두려|공포|놀라|놀랐|소름/.test(text))f.emotion="fear";
   if(/브레이크|통제.{0,4}(불능|상실)|멈출 수 없/.test(text))f.control="lost";
   if(!f.control&&/준비(?:가|도|를|는)? ?(?:하나도 ?|전혀 ?|제대로 ?)?(?:안|못|덜) ?[되돼했]|말이 (?:안 ?나오|막히)|머릿?속이 (?:하얘|새하얘)|(?:대본|글씨|글자|자료|화면|내용|문제)[^.!?]{0,8}(?:안 ?보이|보이지 ?않)/.test(text))f.control="lost"; // 수행불안 서사 — 준비 안 됨·대본 안 보임 (2026-12-08)
-  if(/떨어지|떨어졌|추락|낙하|굴러 ?떨어|미끄러져 ?떨어/.test(text)&&!/뛰어내|날아올|착지|(?:시험|대학|면접|입시|공시|오디션|승진)[^.!?]{0,6}떨어/.test(text)){f.trajectory="down";if(!f.control)f.control="lost";}
+  if(/떨어지|떨어졌|추락|낙하|굴러 ?떨어|미끄러져 ?떨어/.test(happened)&&!/뛰어내|날아올|착지|(?:시험|대학|면접|입시|공시|오디션|승진)[^.!?]{0,6}떨어/.test(happened)){f.trajectory="down";if(!f.control)f.control="lost";}
+  const tooth=cons.find(c=>c.concept_id==="tooth");
+  if(tooth){
+    if(toothRegrew&&!f.outcome)f.outcome="resolved";
+    // 장면의 다른 해결 사건으로 치아 재생 규칙이 발동하지 않게 한다.
+    tooth.sceneFacts={...f,outcome:toothRegrew?"resolved":null};
+  }
   return {summary,facts:f,concepts:cons.slice(0,8)};
 }
-function liteFacts(t,c){
+function liteFacts(text,happened,c,surf,catchTargets){
+  const facts=liteAffirmedFacts(happened,c,surf,catchTargets);
+  if(text!==happened){
+    const unfiltered=liteAffirmedFacts(text,c,surf,catchTargets);
+    // 미서술(undefined)은 부분일치다. 명시적으로 일어나지 않은 행동은 그 규칙을 배제한다.
+    for(const key of ["action","state","possession"]){
+      if(key in unfiltered&&!(key in facts))facts[key]=null;
+    }
+  }
+  if(c.concept_id==="fish"&&facts.action===undefined&&/낚시/.test(text)){
+    facts.action=null;
+    facts.possession=null;
+  }
+  return facts;
+}
+function liteAffirmedFacts(t,c,surf,catchTargets){
+  const aliases=[...new Set([surf,...c.aliases])];
+  const caughtHere=!catchTargets.length||catchTargets.some(target=>aliases.includes(target));
+  const catchMentioned=/잡았|잡혔|잡히|잡고(?!\s*싶)|잡는\s*꿈|낚(?!시|싯)/.test(t);
   const f={};
   if(c.facts.includes("action")){
     if(/사귀|재회|만나/.test(t))f.action="만남";
     else if(/놓쳤|놓치|도망가/.test(t))f.action="놓침";
-    else if(/잡았|잡혔|잡히|낚/.test(t))f.action="잡음";
+    else if(caughtHere&&catchMentioned)f.action="잡음";
     else if(/잃어|없어졌|도둑맞/.test(t))f.action="잃음";
     else if(/받았|받아서|받는|받은/.test(t))f.action="받음";   // '받았'이 줍음으로 가던 오매핑 수정 (imp-005)
     else if(/돌려주|줬|주었/.test(t))f.action="줌";
     else if(/주웠/.test(t))f.action="줍음";
     else if(/빠졌|빠지|빠진|뽑|빼냈|빼는/.test(t)&&c.concept_id==="tooth")f.action="빠짐_치아";
-    else if(/물렸|물리는|물리고|물린|물려|물어/.test(t))f.action="물림";
+    else if(c.concept_id==="snake"?liteSnakeBite(t,c.aliases):/물렸|물리는|물리고|물린|물려|물어/.test(t))f.action="물림";
     else if(/할퀴/.test(t))f.action="할큄";
     else if(/들어왔|들어오/.test(t))f.action="진입";
     else if(/추락|떨어졌|떨어지/.test(t))f.action="떨어짐";
@@ -1302,6 +1386,12 @@ function liteFacts(t,c){
     else if(/자르|잘랐|잘라|잘리|잘렸|잘린/.test(t))f.action="자름";
     else if(/죽이|죽였|죽인|때려잡|잡아먹/.test(t))f.action="죽임";
     else if(/치웠|치우|청소|쓸었|쓸어|닦았|닦아냈/.test(t))f.action="치움"; // 청소·치움 서사 — 똥/화장실 갈림 rule 3건이 추출 공백으로 전부 미발화하던 것 봉합 (2026-12-05 화장실 꿈 실사용)
+    // 다른 대상의 행동은 미확인 부분일치로도 넘기지 않는다.
+    if(!caughtHere&&catchMentioned&&f.action===undefined)f.action=null;
+  }
+  if(c.facts.includes("color")){
+    const color=liteSymbolColor(t,aliases);
+    if(color)f.color=color;
   }
   if(c.facts.includes("state")){
     if(/죽었|죽는|죽어|죽음|사망|자살/.test(t))f.state="죽음";   // 핵심 서사 '죽음' 추출 (imp-006 — "직역해야지")
@@ -1310,18 +1400,34 @@ function liteFacts(t,c){
     else if(/맑/.test(t))f.state="맑음"; else if(/흙탕|탁|흐린 물/.test(t))f.state="탁함";
     else if(/활활|타오/.test(t))f.state="타오름"; else if(/무너/.test(t))f.state="무너짐";
   }
-  if(c.facts.includes("color")){
-    if(/검은|까만|검정|시커먼|새까만/.test(t))f.color="검정";
-    else if(/하얀|새하얀|흰/.test(t))f.color="흰색";
-    else if(/붉은|빨간|시뻘건/.test(t))f.color="붉은색";
-    else if(/황금|금빛/.test(t))f.color="황금색";
-  }
   if(c.facts.includes("volume")&&/철철|콸콸|왈칵/.test(t))f.volume="철철";
   if(c.facts.includes("quantity")&&/많이|잔뜩|가득|대량|우수수|어마어마|산더미|수북|쌓여|쌓인|쌓이/.test(t))f.quantity="대량";
   if(c.facts.includes("possession")){ if(f.action==="잡음"||f.action==="줍음"||f.action==="받음")f.possession=true;
     if(/품에 ?(?:안|들어|안겨|파고들)/.test(t))f.possession=true; // 품에 안음·듦 = 내 손에 넣음 (imp-073)
-    if(f.action==="놓침"||f.action==="잃음")f.possession=false; }
+    if(f.action==="놓침"||f.action==="잃음")f.possession=false;
+    if(f.action===null&&f.possession===undefined)f.possession=null; }
   return f;
+}
+
+function liteSnakeBite(text,aliases){
+  const snake=name=>aliases.includes(name)||name.endsWith("들")&&aliases.includes(name.slice(0,-1));
+  const victim="(?:(?:저|나|사람|손|발|팔|다리|발목|손목|손가락|발가락|종아리)(?:을|를)\\s+|(?:제|내)\\s+[가-힣]+(?:을|를)\\s+)?";
+  const adverbs="(?:(?:갑자기|세게|살짝|콱|꽉|덥석|정말|제대로|계속|또|(?:한|두|세)\\s*번|다시)\\s+)*";
+  // 능동형의 주어와 피동형의 행위자를 따로 읽는다. '물어봤다'나 '물려고 했다'는 물림이 아니다.
+  const uncertain="(?!을\\s*(?:뻔|수|리|지도)|으면|다면|을까)";
+  const active=new RegExp("(?<![가-힣])([가-힣]+?)(?:이|가|은|는)\\s+"+adverbs+victim+adverbs+"(?:물었|물어뜯었|무는(?=\\s*꿈))"+uncertain,"g");
+  if([...text.matchAll(active)].some(m=>snake(m[1])))return true;
+  const passive=new RegExp("(?<![가-힣])(?:물렸"+uncertain+"|물리는(?=\\s*꿈)|물린(?=\\s*꿈)|물리고|물려(?=서|\\s|[.,!?]|$))","g");
+  const agent=new RegExp("(?<![가-힣])([가-힣]+?)(?:에게|한테|에)\\s+"+adverbs+victim+adverbs+"$");
+  return [...text.matchAll(passive)].some(m=>{
+    const clause=text.slice(0,m.index).split(/[.!?。！？,，\n]/).at(-1);
+    if(/(?:^|\s)(?:안|못)\s+$/.test(clause))return false;
+    const named=clause.match(agent);
+    if(named)return snake(named[1]);
+    // 행위자가 생략된 경우 같은 문장에 있는 뱀을 단서로 쓴다.
+    if(/(?:에게|한테)\s/.test(clause))return false;
+    return aliases.some(name=>clause.includes(name));
+  });
 }
 
 /* ── 규칙 엔진: 매칭 → 판정 (전부 결정적 코드) ── */
@@ -1349,7 +1455,7 @@ function runEngine(ex){
     for(const s of ex.scenes){
       if(r.concept){
         for(const inst of s.concepts.filter(c=>c.concept_id===r.concept)){
-          const m=evalCond(r.condition,s.facts,inst.facts);
+          const m=evalCond(r.condition,inst.sceneFacts??s.facts,inst.facts);
           if(m>best){best=m;bs=s;}
         }
       }else{
@@ -2253,44 +2359,7 @@ function finish(){
   })();
   const g=cur.ex.goal;
   const narrLine=g?`<p class="synth-narr">이 꿈의 목표는 <b>‘${esc(g.서술)}’</b>${g.status==="달성"?" — 꿈 안에서 이뤄졌어요.":g.status==="진행중"?"였어요. 꿈은 그 길 위에서 끝났고 — 도착 장면은 아직이에요. 아래 판정은 완주가 아니라 여정의 장면들로만 계산했어요.":g.status==="좌절"?"였지만 꿈 안에서는 막혔어요.":"였어요."}</p>`:"";
-  /* 장면별 읽기 — 꿈 문장을 의미 단위로 쪼개 상징→근거를 짝지어 보여줌 (결정적 조립·판정 비개입, 2026-10-10 사용자 피드백) */
-  const segPanel=(()=>{
-    const sc=cur.ex.scenes||[];
-    const evidenceFor=(cid,scene)=>e.evidence.filter(x=>x.rule.concept===cid&&(!scene||x.scene===scene));
-    const bestFor=(cid,scene)=>{const pool=evidenceFor(cid,scene).sort((a,b)=>b.score-a.score);
-      return pool.find(x=>x.match>=1&&x.rule.direction!=="중립")||pool.find(x=>x.match>=1)||pool[0];};
-    let rows=[];
-    if(cur.ex.raw&&sc.length===1){ // 라이트: 쉼표·마침표 단위, 8자 미만 조각은 이웃과 병합
-      const parts=cur.ex.raw.split(/(?<=[,.!?…])\s*/).map(s=>s.replace(/[,.!?…]+$/,"").trim()).filter(Boolean);
-      const segs=[];for(const s of parts){ if(segs.length&&(s.length<8||segs[segs.length-1].length<8)) segs[segs.length-1]+=", "+s; else segs.push(s); }
-      const bySeg=segs.map(()=>[]);
-      for(const c2 of (sc[0].concepts||[])){
-        let idx=segs.findIndex(s=>c2.surf&&s.includes(c2.surf)); if(idx<0)idx=0;
-        bySeg[idx].push(c2);
-      }
-      rows=segs.map((s,i)=>({seg:s,cons:bySeg[i]}));
-    }else{
-      rows=sc.map(s2=>({seg:s2.요약||s2.summary||"장면",cons:s2.concepts||[],scene:cur.ex.raw?s2:null}));
-    }
-    const seen=new Set();
-    const lines=rows.map(r=>{
-      const reads=r.cons.map(c2=>{
-        if(seen.has(c2.concept_id))return null;
-        const b=bestFor(c2.concept_id,r.scene); if(!b)return null;
-        seen.add(c2.concept_id);
-        /* 완전 일치 근거가 없는 상징은 조건부 claim을 단정 인용하지 않는다 — '무너진 적 없는 집'에 무너짐 흉이 인용되던 문제 (2026-10-10).
-           단, 중립 '상징 정의'는 방향 단정이 아니라 인용해도 안전 */
-        if(b.match<1){
-          const sym=evidenceFor(c2.concept_id,r.scene).filter(x=>x.rule.direction==="중립").sort((a,b2)=>b2.score-a.score)[0];
-          if(sym)return `<p class="seg-r"><span class="chip dir-중립">상징</span><b>${esc(c2.surf||cLabel(c2.concept_id))}</b> — ${esc(sym.rule.claim.replace(/\.$/,""))} <span class="gr">· 전개가 더 잡히면 길흉도 가려 드려요</span></p>`;
-          return `<p class="seg-r"><span class="chip grade">참고</span><b>${esc(c2.surf||cLabel(c2.concept_id))}</b> — 전개(어떻게 됐는지)에 따라 길흉이 갈리는 상징이에요. 이번 서술에는 그 전개가 잡히지 않아 판정에 약하게만 반영했어요.</p>`;
-        }
-        return `<p class="seg-r"><span class="chip dir-${b.rule.direction}">${b.rule.direction==="중립"?"상징":b.rule.direction}</span><b>${esc(c2.surf||cLabel(c2.concept_id))}</b> — ${esc(b.rule.claim.replace(/\.$/,""))}</p>`;
-      }).filter(Boolean);
-      return reads.length?`<div class="segrow"><p class="seg-t">“${esc(r.seg.length>46?r.seg.slice(0,46)+"…":r.seg)}”</p>${reads.join("")}</div>`:null;
-    }).filter(Boolean).join("");
-    return lines?`<div class="panel synth"><div class="panel-h">${ICON("list")}<span class="sec">장면별 읽기</span></div>${lines}</div>`:"";
-  })();
+  const segPanel=renderSceneReading(cur.ex,e);
   /* 참고 안내는 풀이 끝(맨 아래)에 — 길몽·흉몽·혼합 서술에만 */
   const synthNote=Array.isArray(synthText)&&["길몽","흉몽","혼합"].includes(e.call)?`<p class="synth-p synth-note">${esc(SYNTH_NOTE)}</p>`:"";
   const synthPanel=(synthText||narrLine)?`<div class="panel synth"><div class="panel-h">${ICON("book")}<span class="sec">그래서, 이 꿈은</span></div>
@@ -2442,6 +2511,42 @@ function patchJournalSwipes(){
   const a=loadJ(),rec=a.find(x=>x.id==="d"+cur.ts); if(!rec)return;
   rec.cards=cur.cards.map((c,i)=>({claim:c.claim,type:c.type,dir:c.dir,grade:c.grade||null,swipe:cur.swipes[i]||null}));
   storeJ(a);
+}
+
+/* 장면별 읽기 — 판정에 포함된 규칙을 장면마다 확인해 표시한다. */
+function renderSceneReading(ex,eng){
+  const lines=ex.scenes.map(scene=>{
+    const byConcept=new Map();
+    for(const inst of scene.concepts){
+      if(!byConcept.has(inst.concept_id))byConcept.set(inst.concept_id,[]);
+      byConcept.get(inst.concept_id).push(inst);
+    }
+    const reads=[];
+    for(const [id,instances] of byConcept){
+      const matches=eng.evidence.filter(ev=>ev.rule.concept===id);
+      const exact=new Set();
+      let partial=null;
+      for(const {rule} of matches){
+        if(exact.has(rule.rule_id))continue;
+        for(const inst of instances){
+          const match=evalCond(rule.condition,inst.sceneFacts??scene.facts,inst.facts);
+          if(match===0.5)partial??=inst;
+          if(match!==1)continue;
+          const label=esc(inst.surf||cLabel(id));
+          const direction=rule.direction==="중립"?"상징":rule.direction;
+          reads.push(`<p class="seg-r"><span class="chip dir-${rule.direction}">${direction}</span><b>${label}</b> — ${esc(rule.claim.replace(/\.$/,""))}</p>`);
+          exact.add(rule.rule_id);
+          break;
+        }
+      }
+      if(exact.size===0&&partial){
+        reads.push(`<p class="seg-r"><span class="chip grade">참고</span><b>${esc(partial.surf||cLabel(id))}</b> — 이 장면에서 풀이에 필요한 조건을 모두 확인하기 어려워요.</p>`);
+      }
+    }
+    if(!reads.length)return "";
+    return `<div class="segrow"><p class="seg-t">“${esc(scene.summary||"장면")}”</p>${reads.join("")}</div>`;
+  }).join("");
+  return lines?`<div class="panel synth"><div class="panel-h">${ICON("list")}<span class="sec">장면별 읽기</span></div>${lines}</div>`:"";
 }
 
 /* ── 꿈일지 (localStorage) ───────────────── */
