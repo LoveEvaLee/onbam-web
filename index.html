@@ -1257,6 +1257,7 @@ function liteScene(summary){
   else if(/잡혔|붙잡/.test(text.replace(/(?:물고기|생선|붕어)(?:가|는|도)?\s+(?:그물에\s+)?잡혔/g,"")))f.outcome="caught";
   else if(/도망쳤|벗어났|빠져나(왔|간)/.test(text))f.outcome="escaped";
   else if(/멈췄|끝났|해결|되찾|다시 찾|찾았/.test(text))f.outcome="resolved";
+  else if(/(?:빠진 ?자리|새 ?(?:이빨|이|살|싹))[^.!?]{0,12}(?:돋아|돋았|나왔|자라|솟아)/.test(text))f.outcome="resolved"; // 상실 후 재생 완결 서사 (imp-074)
   else if(/(?:깨끗|말끔|싹|전부|다)\s?(?:하게|이|히)?\s?(?:치웠|청소했|정리했|닦았)|깨끗해졌/.test(text))f.outcome="resolved"; // 정리 완결 서사 (2026-12-05)
   /* 실패·망침 서사 — 발표 폭망 꿈이 fact 공백으로 중립 퇴화하던 것 봉합 (2026-12-08). '도망치-'≠'망치-' 가드, 시험·면접의 '떨어지-'는 추락이 아니라 불합격 */
   else if(/실패|폭망|낙방|불합격|엉망이 ?됐|엉망진창|(?:시험|대학|면접|입시|공시|오디션|승진)[^.!?]{0,6}떨어/.test(text)&&!/실패하지 ?않|망하지 ?않/.test(text))f.outcome="unresolved";
@@ -1317,6 +1318,7 @@ function liteFacts(t,c){
   if(c.facts.includes("volume")&&/철철|콸콸|왈칵/.test(t))f.volume="철철";
   if(c.facts.includes("quantity")&&/많이|잔뜩|가득|대량|우수수|어마어마|산더미|수북|쌓여|쌓인|쌓이/.test(t))f.quantity="대량";
   if(c.facts.includes("possession")){ if(f.action==="잡음"||f.action==="줍음"||f.action==="받음")f.possession=true;
+    if(/품에 ?(?:안|들어|안겨|파고들)/.test(t))f.possession=true; // 품에 안음·듦 = 내 손에 넣음 (imp-073)
     if(f.action==="놓침"||f.action==="잃음")f.possession=false; }
   return f;
 }
