@@ -1065,6 +1065,7 @@ const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&g
         : "라이트 모드 — 키워드 기반 간이 분석 (claude.ai 로그인 시 정밀 분석)");
   obsMeta();
   renderJournal();
+  if(ROUTED&&location.hash)applyRoute();   // 딥링크(#기록 등) 복원 — KB 로드 뒤에만
 })();
 function obsMeta(){
   const el=$("obs-line"); if(!el)return;
@@ -1092,7 +1093,35 @@ $("theme-tgl").onclick=()=>{ const t0=document.documentElement.dataset.theme;
 function setTab(main){
   $("view-main").hidden=!main; $("view-journal").hidden=main;
   $("tab-main").classList.toggle("on",main); $("tab-journal").classList.toggle("on",!main);
+  pushRoute(main?curMainHash():"기록");
 }
+
+/* ── 해시 라우팅 (공개 웹 전용) — SPA라 화면 전환이 히스토리에 안 쌓여 뒤로가기가 사이트 밖으로
+ * 떨어지던 것을, 화면마다 #해시를 심어 앱 안의 이전 화면으로 돌아가게 한다.
+ * 아티팩트(claude.ai iframe)는 부모 히스토리와 꼬일 수 있어 비활성 — github.io(+dev 플래그)만. */
+const ROUTED=location.hostname.endsWith("github.io")||localStorage.getItem("onbam_route_dev")==="1";
+let navLock=false;                               // popstate 복원 중에는 push 금지
+const SCREEN_HASH={"v-result":"결과","v-dict":"사전","v-input":""};   // 로딩·스와이프는 과도 상태라 제외
+const curHash=()=>decodeURIComponent(location.hash.replace(/^#/,""));
+function curMainHash(){ for(const k in SCREEN_HASH){ const el=$(k); if(el&&!el.hidden)return SCREEN_HASH[k]; } return ""; }
+function pushRoute(h){
+  if(!ROUTED||navLock||curHash()===h)return;
+  try{ history.pushState(null,"",h?"#"+h:location.pathname+location.search); }catch(e){}
+}
+function applyRoute(){
+  if(!ROUTED)return; navLock=true;
+  try{
+    const h=curHash(), ov=$("kg-overlay");
+    if(h!=="성좌"&&ov&&!ov.hidden)ov.hidden=true;
+    if(h==="기록"){ setTab(false); renderJournal(); }
+    else if(h==="성좌"&&KB){ if(!ov||ov.hidden)renderConstellation(); }
+    else if(h==="결과"&&$("v-result").innerHTML){ setTab(true); show("v-result"); }
+    else if(h==="사전"&&$("v-dict").innerHTML){ setTab(true); show("v-dict"); }
+    else { setTab(true); show("v-input");
+      if(h)try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){} }
+  }finally{ navLock=false; }
+}
+addEventListener("popstate",applyRoute);
 
 /* ── Call 1: 추출 ───────────────────────── */
 async function extract(text){
@@ -1932,6 +1961,7 @@ function dictGap(kws,raw){
 
 function show(id){ for(const v of["v-input","v-loading","v-swipe","v-result","v-dict"]) $(v).hidden=(v!==id);
   if(id==="v-input")renderDreamExamples();
+  if(id in SCREEN_HASH)pushRoute(SCREEN_HASH[id]);
   if(id!=="v-result")window.scrollTo({top:0,behavior:"instant"}); }
 function setStep(i){ const els=$("load-steps").children;
   for(let k=0;k<els.length;k++) els[k].className="step "+(k<i?"done":k===i?"now":"wait"); }
@@ -2787,8 +2817,12 @@ function renderConstellation(){
       <div class="kg-list" id="kg-list" hidden></div></div>`;
   }
   ov.hidden=false;
-  $("kg-close").onclick=()=>{ov.hidden=true;};
-  ov.onclick=e=>{ if(e.target===ov) ov.hidden=true; };
+  pushRoute("성좌");
+  const closeKG=()=>{ ov.hidden=true;
+    if(ROUTED&&curHash()==="성좌")
+      try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){} };
+  $("kg-close").onclick=closeKG;
+  ov.onclick=e=>{ if(e.target===ov) closeKG(); };
   /* 드래그 — 별을 끌어 옮기면 연결 선도 따라온다 (4px 미만 이동은 클릭으로 처리) */
   if(KP){
     const svg=ov.querySelector(".kg-svg");
