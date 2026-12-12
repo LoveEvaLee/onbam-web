@@ -346,7 +346,14 @@ textarea:focus{outline:1px solid var(--amber);outline-offset:-1px;border-color:t
   38%{transform:translate(-2px,1.5px) rotate(-3deg)}58%{transform:translate(1.2px,-1px) rotate(2deg)}
   78%{transform:translate(-.6px,.5px) rotate(-1deg)}100%{transform:translate(0,0) rotate(0)}}
 .kg-inner.wobble{animation:kg-wobble .55s ease-out}
-@media (prefers-reduced-motion:reduce){.kg-inner.wobble{animation:none}}
+/* 부유 — 별이 제자리에서 천천히 떠다닌다 (노드별 주기·위상은 인라인 변수) */
+@keyframes kg-drift{0%,100%{transform:translate(0,0)}25%{transform:translate(2.4px,-1.8px)}
+  50%{transform:translate(-1.8px,2.2px)}75%{transform:translate(-2.4px,-1.4px)}}
+.kg-float{animation:kg-drift var(--kgdur,9s) ease-in-out infinite;animation-delay:var(--kgdel,0s)}
+@keyframes kg-tw{0%,100%{opacity:.22}50%{opacity:.68}}
+.kg-dust{animation:kg-tw var(--twd,6s) ease-in-out infinite;animation-delay:var(--twl,0s)}
+.kg-node{touch-action:none}   /* 모바일 드래그 시 스크롤 가로채기 방지 */
+@media (prefers-reduced-motion:reduce){.kg-inner.wobble,.kg-float,.kg-dust{animation:none}}
 .kg-edge{stroke:var(--silver2);opacity:.4;stroke-linecap:round;transition:opacity .25s,stroke .25s}
 .kg-edge.lit{stroke:var(--amber);opacity:.85}
 .kg-legend{display:flex;gap:9px;align-items:flex-start;margin:0;
@@ -2658,10 +2665,10 @@ function buildDreamGraph(){
   for(const r of a){
     const ids=[...new Set(entryConcepts(r))];
     for(const id of ids){
-      const n=nodes[id]||(nodes[id]={id,count:0,dirs:{길:0,흉:0,중립:0}});
+      const n=nodes[id]||(nodes[id]={id,count:0,dirs:{길:0,흉:0,혼합:0,중립:0}});
       n.count++;
       const v=r.verdict?.call||"";
-      if(v==="길몽")n.dirs.길++; else if(v==="흉몽")n.dirs.흉++; else n.dirs.중립++;
+      if(v==="길몽")n.dirs.길++; else if(v==="흉몽")n.dirs.흉++; else if(v==="혼합")n.dirs.혼합++; else n.dirs.중립++;
     }
     for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++){
       const k=[ids[i],ids[j]].sort().join("|");
@@ -2712,6 +2719,7 @@ function renderConstellation(){
   let ov=$("kg-overlay");
   if(!ov){ ov=document.createElement("div"); ov.id="kg-overlay"; document.body.appendChild(ov); }
   const g=buildDreamGraph();
+  let KP=null,KW=0,KH=0;   // 드래그 핸들러용 라이브 좌표(배치 결과 공유)
   if(g.nodes.length<2){
     ov.innerHTML=`<div class="kg-wrap">
       <div class="kg-top"><div class="kg-ttl"><b>꿈 성좌</b>
@@ -2732,6 +2740,7 @@ function renderConstellation(){
       g.edges=g.edges.filter(e=>keep.has(e.s)&&keep.has(e.t));
     }
     const P=kgLayout(g,W,H);
+    KP=P;KW=W;KH=H;
     const maxC=g.nodes[0].count, maxW=Math.max(...g.edges.map(e=>e.w),1);
     const dirOf=n=>n.dirs.길>n.dirs.흉?"길":n.dirs.흉>n.dirs.길?"흉":"중립";
     /* 캔버스 A06 그대로: 평면 원 + 헤일로 하나. 상징별 색조만 아주 약하게(≤6%) 흔든다 */
@@ -2749,35 +2758,72 @@ function renderConstellation(){
     const rnd=()=>{sd=(Math.imul(sd,1664525)+1013904223)>>>0; return sd/4294967296;};
     const bgN=Math.max(7,Math.round((W*H)/16000));
     for(let i2=0;i2<bgN;i2++){
-      const hx=rnd(), hy=rnd(), hr=rnd();
-      bg+=`<circle class="kg-dust" cx="${(hx*W).toFixed(1)}" cy="${(hy*H).toFixed(1)}" r="${(0.5+hr*0.7).toFixed(2)}" opacity="${(0.3+hr*0.25).toFixed(2)}"/>`;
+      const hx=rnd(), hy=rnd(), hr=rnd(), ht=rnd(), hl=rnd();
+      bg+=`<circle class="kg-dust" cx="${(hx*W).toFixed(1)}" cy="${(hy*H).toFixed(1)}" r="${(0.5+hr*0.7).toFixed(2)}" opacity="${(0.3+hr*0.25).toFixed(2)}" style="--twd:${(4.5+ht*6).toFixed(1)}s;--twl:${(-10*hl).toFixed(1)}s"/>`;
     }
     const edges=g.edges.filter(e=>P[e.s]&&P[e.t]).map(e=>
       `<line class="kg-edge" data-s="${esc(e.s)}" data-t="${esc(e.t)}" x1="${P[e.s].x.toFixed(1)}" y1="${P[e.s].y.toFixed(1)}" x2="${P[e.t].x.toFixed(1)}" y2="${P[e.t].y.toFixed(1)}" stroke-width="${(0.9+1.5*e.w/maxW).toFixed(1)}"><title>${esc(cLabel(e.s))} ↔ ${esc(cLabel(e.t))} · 함께 ${e.w}회</title></line>`).join("");
     const nodes=g.nodes.map(n=>{
-      const p=P[n.id], r=5+7*Math.sqrt(n.count/maxC);
+      const p=P[n.id], r=4+12*Math.sqrt(n.count/maxC);   // 빈도 차이가 보이게 반경 폭 확대(4~16px)
       const col=starColor(n), d=dirOf(n);
+      const fd=(7+5*kgHash(n.id+"fd")).toFixed(1), fp=(-12*kgHash(n.id+"fp")).toFixed(1);
       return `<g class="kg-node d-${d}" data-id="${esc(n.id)}" style="color:${col}" transform="translate(${p.x.toFixed(1)},${p.y.toFixed(1)})">
+        <g class="kg-float" style="--kgdur:${fd}s;--kgdel:${fp}s">
         <g class="kg-inner">
           <circle class="kg-halo" r="${(r*2.0).toFixed(1)}" opacity="${HALO[d]}"/>
           <circle class="kg-ring" r="${(r+6).toFixed(1)}"/>
           <circle class="kg-star" r="${r.toFixed(1)}"/>
         </g>
         <text class="kg-label" y="${(r+13).toFixed(1)}">${esc(cLabel(n.id))} ×${n.count}</text>
-        <title>${esc(cLabel(n.id))} · ${n.count}회 (길 ${n.dirs.길}·흉 ${n.dirs.흉})</title></g>`;}).join("");
+        </g>
+        <title>${esc(cLabel(n.id))} · ${n.count}회 (길 ${n.dirs.길}·흉 ${n.dirs.흉}${n.dirs.혼합?"·혼합 "+n.dirs.혼합:""})</title></g>`;}).join("");
     const defs="", neb="";
     ov.innerHTML=`<div class="kg-wrap">
       <div class="kg-top"><div class="kg-ttl"><b>꿈 성좌</b>
         <span class="kg-sub">기록 ${g.records}회 · 상징 ${g.nodes.length}${totalSym>g.nodes.length?" / "+totalSym+" (자주 나온 순)":""} · 연결 ${g.edges.length}</span></div>
         <button id="kg-close" aria-label="닫기">✕</button></div>
       <div class="kg-sky"><svg class="kg-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="꿈 상징 공출현 별자리">${defs}${neb}<g class="kg-dusts">${bg}</g>${edges}${nodes}</svg></div>
-      <p class="kg-legend">별을 누르면 그 상징이 실린 꿈들이 아래 펼쳐져요 · 크기=꾼 횟수 · 선 굵기=함께 나온 횟수 · 색=판정 성향 · 판정 계산과는 무관한 관찰 뷰입니다</p>
+      <p class="kg-legend">별을 누르면 그 상징이 실린 꿈들이 아래 펼쳐지고, 끌어서 자리를 옮길 수도 있어요 · 크기=꾼 횟수 · 선 굵기=함께 나온 횟수 · 색=판정 성향 · 판정 계산과는 무관한 관찰 뷰입니다</p>
       <div class="kg-list" id="kg-list" hidden></div></div>`;
   }
   ov.hidden=false;
   $("kg-close").onclick=()=>{ov.hidden=true;};
   ov.onclick=e=>{ if(e.target===ov) ov.hidden=true; };
+  /* 드래그 — 별을 끌어 옮기면 연결 선도 따라온다 (4px 미만 이동은 클릭으로 처리) */
+  if(KP){
+    const svg=ov.querySelector(".kg-svg");
+    const touchE={};   // id → [[line,끝번호], …]
+    ov.querySelectorAll(".kg-edge").forEach(l=>{
+      (touchE[l.dataset.s]=touchE[l.dataset.s]||[]).push([l,"1"]);
+      (touchE[l.dataset.t]=touchE[l.dataset.t]||[]).push([l,"2"]);});
+    const toSvg=ev=>{const b=svg.getBoundingClientRect();
+      return {x:(ev.clientX-b.left)*KW/b.width, y:(ev.clientY-b.top)*KH/b.height};};
+    let drag=null;
+    ov.querySelectorAll(".kg-node").forEach(nd=>{
+      nd.addEventListener("pointerdown",ev=>{
+        const id=nd.dataset.id; if(!KP[id])return;
+        const p0=toSvg(ev);
+        drag={nd,id,dx:KP[id].x-p0.x,dy:KP[id].y-p0.y,moved:false,sx:ev.clientX,sy:ev.clientY};
+        try{nd.setPointerCapture(ev.pointerId);}catch(e){}
+      });
+      nd.addEventListener("pointermove",ev=>{
+        if(!drag||drag.nd!==nd)return;
+        if(!drag.moved&&Math.hypot(ev.clientX-drag.sx,ev.clientY-drag.sy)<4)return;
+        drag.moved=true; nd._dragged=true;
+        const p=toSvg(ev);
+        const x=Math.max(14,Math.min(KW-14,p.x+drag.dx)), y=Math.max(14,Math.min(KH-14,p.y+drag.dy));
+        KP[drag.id].x=x; KP[drag.id].y=y;
+        nd.setAttribute("transform",`translate(${x.toFixed(1)},${y.toFixed(1)})`);
+        for(const [l,end] of (touchE[drag.id]||[])){
+          l.setAttribute("x"+end,x.toFixed(1)); l.setAttribute("y"+end,y.toFixed(1)); }
+      });
+      const endD=()=>{drag=null;};
+      nd.addEventListener("pointerup",endD);
+      nd.addEventListener("pointercancel",endD);
+    });
+  }
   ov.querySelectorAll(".kg-node").forEach(nd=>nd.addEventListener("click",()=>{
+    if(nd._dragged){nd._dragged=false;return;}   // 드래그 직후의 클릭은 선택으로 취급하지 않음
     const id=nd.dataset.id, inner=nd.querySelector(".kg-inner");
     inner.classList.remove("wobble"); void inner.getBBox(); inner.classList.add("wobble");
     const already=nd.classList.contains("sel");
